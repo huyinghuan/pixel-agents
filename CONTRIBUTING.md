@@ -125,11 +125,17 @@ The extension and CLI are bundled with esbuild; the webview is built with Vite. 
 
 ### How an event reaches the office
 
-Agent activity comes from two sources: the hook script (`POST /api/hooks/:providerId`) and the JSONL session transcripts, which are also read in hooks mode for details an event doesn't carry. The provider normalizes both into a shared `AgentEvent` model. `AgentRuntime` updates the central `AgentStateStore`, and the active transport (postMessage in VS Code, WebSocket in the browser) sends typed messages to the React webview, which renders the office on a Canvas 2D with pathfinding and character state machines.
+The sources of activity depend on the integration.
+
+- **Claude Code** sends hooks to `POST /api/hooks/claude`. Pixel Agents also follows JSONL transcripts for additional details or fallback detection.
+- **Codex** sends selected lifecycle metadata to `POST /api/hooks/codex`. [CodexObserver](server/src/providers/hook/codex/observer.ts) handles those events without opening transcripts.
+- **OpenCode** uses an opt-in [standalone observer](server/src/providers/opencode/observer.ts). It opens the OpenCode v2 database read-only and compares current sessions and tools with the previous poll.
+
+The [shared observation code](server/src/providers/observedSessions.ts) matches Codex and OpenCode sessions to tracked directories and linked worktrees. Their characters live in `AgentStateStore` while observed and are excluded from saved agents. The office receives updates over postMessage in VS Code or WebSocket in the browser. See the [setup guide](docs/codex-cli.md) for a manual check.
 
 ### Adding another agent CLI
 
-Claude Code is the only provider today, and everything that knows about it lives in `server/src/providers/hook/claude/`. The integration boundary is the typed `HookProvider` interface in `core/src/provider.ts`: a new CLI is one subdirectory under `server/src/providers/hook/<id>/` (provider, installer, hook scripts, and optionally a `TeamProvider`), with no changes to the runtime or the UI. If the interface is missing something your CLI needs, open an issue or a Discussion before changing `core/`.
+Claude Code is the reference implementation of [`HookProvider`](core/src/provider.ts), including installation, launch and terminal integration. See [the Claude Code provider](server/src/providers/hook/claude/) for that path. For observation alone, the Codex and OpenCode examples show how to feed session metadata to [`AgentRuntime`](server/src/agentRuntime.ts) and reuse existing activity messages. If the interface is missing something your CLI needs, open an issue or a Discussion before changing `core/`.
 
 ### Office assets
 

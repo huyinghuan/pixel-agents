@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- [Observe Codex and OpenCode](docs/codex-cli.md) as separate characters, including tasks delegated with `opencode run` and resumed with `--session`. The standalone CLI enables read-only OpenCode v2 observation with `--watch-opencode`.
+- Add workspace folders with `--watch-root`. Both observers follow linked Git worktrees outside those folders and show the branch on each character's label.
+
+### Fixes
+
+- Active sessions show `Working` before their first tool call. A Codex session moving between tracked worktrees keeps its character and updates its branch.
+
 ## v1.7.0
 
 ### Features

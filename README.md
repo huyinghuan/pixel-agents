@@ -27,7 +27,7 @@ It ships in two forms from the same codebase:
 - **Standalone CLI** — `npx pixel-agents` starts a local server and serves the same office as a browser app, useful for tmux, remote, and non-VS Code workflows.
 - **VS Code extension** — [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=pablodelucca.pixel-agents) and [Open VSX](https://open-vsx.org/extension/pablodelucca/pixel-agents). Agents launch into VS Code terminals; characters render in the panel area.
 
-The office launches Claude Code. This fork also shows [Codex sessions through local hooks](docs/codex-cli.md) and [OpenCode v2 tasks in the standalone office](docs/codex-cli.md#watch-opencode-tasks). Each session gets a character, including parallel runs in Git worktrees outside the project folder.
+The office launches Claude Code. This fork can also show Codex sessions through local hooks and OpenCode v2 sessions in the standalone office. Each parallel session gets a character, including runs in linked Git worktrees. [Setup guide](docs/codex-cli.md) · [中文使用指南](docs/codex-cli.zh-CN.md)
 
 ![Pixel Agents screenshot](webview-ui/public/office.png)
 
@@ -54,14 +54,28 @@ The office launches Claude Code. This fork also shows [Codex sessions through lo
 
 ## Requirements
 
-- [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) installed and configured
+- To launch Claude Code, install and configure the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code).
 - **VS Code extension:** VS Code 1.105.0 or later
-- **Standalone CLI:** Node.js 20 or later
+- The standalone CLI requires Node.js 20 or later. OpenCode observation requires Node.js 22.13+ and a compatible OpenCode v2 database.
 - Windows, Linux, or macOS
 
 ## Getting Started
 
 The VS Code extension and the standalone CLI can run side by side: both share the office layout but keep separate agents and settings.
+
+### Watch Codex and OpenCode in this fork
+
+Build this checkout on the machine running the agents. If you connect from Windows over SSH, run these commands on the remote host. Replace `/path/to/workspace` with the directory containing your repositories.
+
+```sh
+npm ci
+npm run package
+node dist/cli.js --port 3100 --no-terminal --watch-root /path/to/workspace --watch-opencode
+```
+
+Open [the local office](http://127.0.0.1:3100/) on the host or [connect from another computer](docs/codex-cli.md#connect-from-another-computer). For Codex, [register the hook](docs/codex-cli.md#register-the-hook-in-codex) once on the host. For OpenCode, keep using `opencode run` or `opencode run --session <id>`. Select a card on the right to see the character's activity, project and worktree branch.
+
+These instructions use the CLI built from this fork. The Marketplace and npm instructions below describe the upstream releases.
 
 ### VS Code extension
 
@@ -200,11 +214,13 @@ Three things get there, and they are happening in parallel, not in sequence:
 
 - **Actually a game.** Scores for whatever you care about. Furniture that _does_ things. Offices you open like save files, one per project.
 - **Expand the orchestration frontier.** Embedded orchestration. Form a team by dragging a box around them. Hand work between agents. Point them at a board and let them pick up tasks themselves.
-- **Everywhere, with everything.** Today it's Claude Code in VS Code or the browser. It should be whatever agent you run, wherever you work. A new CLI is a subdirectory, not a rewrite — this is where help is most useful right now.
+- **Everywhere, with everything.** The goal is to launch and coordinate more coding tools wherever you work. This fork already observes external Codex and OpenCode sessions.
 
 Most of this is still ahead. See [Issues](https://github.com/pixel-agents-hq/pixel-agents/issues) and [Discussions](https://github.com/pixel-agents-hq/pixel-agents/discussions) for what's open, and [CONTRIBUTING.md](CONTRIBUTING.md) to jump in.
 
 ## How It Works
+
+Codex sends lifecycle events through a local hook. The standalone office can also check OpenCode v2 session and tool metadata once a second. Both observers use Git registration to associate linked worktrees with tracked repositories. [See the integration guide](docs/codex-cli.md) for the data each one reads.
 
 Pixel Agents uses two Claude Code detection paths:
 
@@ -220,7 +236,8 @@ To build from source, run the tests, or add support for another agent CLI, see [
 ## Troubleshooting
 
 - **Standalone will not start:** verify Node.js 20+, omit `--port` to choose a free port, or select another fixed port.
-- **An agent is missing:** confirm **Settings → Instant Detection (Hooks)** is on and that the session belongs to the current workspace. Enable **Watch All Sessions** if needed.
+- If **Codex or OpenCode is missing**, check the [host, hook, database and workspace](docs/codex-cli.md#troubleshooting) for that session.
+- If **a Claude Code agent is missing**, confirm **Settings → Instant Detection (Hooks)** is on and that the session belongs to the current workspace. Enable **Watch All Sessions** if needed.
 - **The UI looks disconnected:** open **Settings → Debug View** to inspect the server connection, transcript path, and latest agent data.
 - **Extension and standalone are both running:** this is supported. Current versions create separate files under `~/.pixel-agents/servers/`; stopping one does not remove the other.
 
