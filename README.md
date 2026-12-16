@@ -27,9 +27,7 @@ It ships in two forms from the same codebase:
 - **Standalone CLI** — `npx pixel-agents` starts a local server and serves the same office as a browser app, useful for tmux, remote, and non-VS Code workflows.
 - **VS Code extension** — [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=pablodelucca.pixel-agents) and [Open VSX](https://open-vsx.org/extension/pablodelucca/pixel-agents). Agents launch into VS Code terminals; characters render in the panel area.
 
-Claude Code is supported today; Codex, Gemini, Cursor, and others are on the roadmap. Want to add support for your favourite CLI? Join our [Discord](https://discord.gg/Yk7jXebv9H) and let us know!
-
-This fork adds [Codex CLI live observation](docs/codex-cli.md) through local hooks.
+The office launches Claude Code. This fork also shows [Codex sessions through local hooks](docs/codex-cli.md) and [OpenCode v2 tasks in the standalone office](docs/codex-cli.md#watch-opencode-tasks). Each session gets a character, including parallel runs in Git worktrees outside the project folder.
 
 ![Pixel Agents screenshot](webview-ui/public/office.png)
 

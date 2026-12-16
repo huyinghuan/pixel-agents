@@ -295,6 +295,33 @@ export function gitDirOf(folder: string): string | null {
   return dotGit.kind === 'none' ? null : dotGit.gitDir;
 }
 
+/**
+ * A linked checkout can be anywhere (including outside the workspace).
+ * Follow Git's two-way registration, never a folder name or a lone .git
+ * pointer. Submodules and separate git dirs aren't linked worktrees.
+ */
+export function mainCheckoutOf(folder: string): string | undefined {
+  const dotGit = readDotGit(folder);
+  if (dotGit.kind !== 'file' || !dotGit.gitDir) return;
+  const gitDir = dotGit.gitDir;
+  const worktrees = path.dirname(gitDir);
+  const common = path.dirname(worktrees);
+  if (path.basename(worktrees) !== 'worktrees' || path.basename(common) !== '.git') return;
+  try {
+    const ref = (file: string) =>
+      path.resolve(gitDir, fs.readFileSync(path.join(gitDir, file), 'utf8').trim());
+    if (
+      sameFolder(ref('commondir'), common) &&
+      sameFolder(ref('gitdir'), path.join(folder, '.git'))
+    ) {
+      return path.dirname(common);
+    }
+  } catch {
+    // Missing or stale registration.
+  }
+  return;
+}
+
 const branchCache = new Map<string, { branch: string | null; at: number }>();
 
 /**

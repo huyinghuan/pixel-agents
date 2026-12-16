@@ -23,6 +23,9 @@ export interface StandaloneAccess {
   host: string;
   /** Normalized, sorted `--allowed-host` names. */
   allowedHosts: string[];
+  /** Observation scope also has to match before sharing a standalone server. */
+  watchRoots?: string[];
+  watchOpenCode?: boolean;
 }
 
 /** Complete per-server discovery record stored in the multi-server registry. */
@@ -47,6 +50,9 @@ export function sameStandaloneAccess(
   if (running === undefined || wanted === undefined) return running === wanted;
   return (
     running.terminal === wanted.terminal &&
+    !!running.watchOpenCode === !!wanted.watchOpenCode &&
+    (running.watchRoots?.length ?? 0) === (wanted.watchRoots?.length ?? 0) &&
+    (running.watchRoots ?? []).every((root, i) => root === wanted.watchRoots?.[i]) &&
     running.host === wanted.host &&
     running.allowedHosts.length === wanted.allowedHosts.length &&
     running.allowedHosts.every((h, i) => h === wanted.allowedHosts[i])
@@ -57,6 +63,10 @@ function isStandaloneAccess(value: unknown): value is StandaloneAccess {
   return (
     isRecord(value) &&
     typeof value.terminal === 'boolean' &&
+    (value.watchOpenCode === undefined || typeof value.watchOpenCode === 'boolean') &&
+    (value.watchRoots === undefined ||
+      (Array.isArray(value.watchRoots) &&
+        value.watchRoots.every((root) => typeof root === 'string'))) &&
     typeof value.host === 'string' &&
     Array.isArray(value.allowedHosts) &&
     value.allowedHosts.every((h) => typeof h === 'string')

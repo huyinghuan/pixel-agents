@@ -83,6 +83,8 @@ export class PixelAgentsServer {
     packageRoot?: string;
     /** Extra privileged Host names (standalone; see wsAuth.privilegedHostnames). */
     allowedHosts?: readonly string[];
+    watchRoots?: readonly string[];
+    watchOpenCode?: boolean;
     /** Replace the persisted standalone token, revoking every URL that carried
      *  the old one. Refused while another standalone server is running: it
      *  would keep honouring the old token until it restarts. */
@@ -102,6 +104,10 @@ export class PixelAgentsServer {
           terminal: options?.ptyManager?.enabled ?? false,
           host,
           allowedHosts: normalizedAllowedHosts(options?.allowedHosts ?? []),
+          ...(options?.watchRoots?.length
+            ? { watchRoots: [...new Set(options.watchRoots)].sort() }
+            : {}),
+          ...(options?.watchOpenCode ? { watchOpenCode: true } : {}),
         };
 
     // Capability-based reuse: an embedded (VS Code) caller only reuses another

@@ -252,6 +252,24 @@ describe('PixelAgentsServer', () => {
     server2.stop();
   });
 
+  it('does not reuse a standalone office with a different observation scope', async () => {
+    const base = await server.start({ embedded: false });
+    const watched = new PixelAgentsServer();
+    const scoped = new PixelAgentsServer();
+    try {
+      const open = await watched.start({ embedded: false, watchOpenCode: true });
+      const other = await scoped.start({
+        embedded: false,
+        watchOpenCode: true,
+        watchRoots: ['/work'],
+      });
+      expect(new Set([base.port, open.port, other.port]).size).toBe(3);
+    } finally {
+      watched.stop();
+      scoped.stop();
+    }
+  });
+
   it('records standalone access in the registry entry', async () => {
     await server.start({
       embedded: false,

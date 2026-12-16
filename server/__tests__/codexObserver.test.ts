@@ -33,7 +33,7 @@ describe('Codex observer', () => {
     store.on('broadcast', (event) => wire.push(event));
     const observer = new CodexObserver(
       store,
-      (dir) => dir === cwd,
+      (dir) => (dir === cwd ? { directoryName: 'example-project' } : undefined),
       (id) => store.delete(id),
     );
     const send = (name: string, delta: Record<string, unknown> = {}) =>
@@ -66,7 +66,7 @@ describe('Codex observer', () => {
     const store = new AgentStateStore();
     const observer = new CodexObserver(
       store,
-      () => true,
+      () => ({ directoryName: 'example-project' }),
       (id) => store.delete(id),
     );
     observer.handle({ hook_event_name: 'Stop', session_id: 'a', cwd });

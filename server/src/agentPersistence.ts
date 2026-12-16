@@ -35,12 +35,13 @@ export function parsePersistedAgents(raw: unknown): PersistedAgent[] {
   return Array.isArray(raw) ? raw.filter(isPersistedAgent) : [];
 }
 
-/** The persisted form of an agent, or null for a background-spawn child:
+/** The persisted form of an agent, or null for live observations and background-spawn children:
  *  derived state the 1 s scan re-materializes from sidecars after a restore.
  *  Persisting one would resurrect an immortal character whose completion
  *  signal never comes. */
 export function toPersistedAgent(agent: AgentState): PersistedAgent | null {
-  if (agent.spawnToolUseId || agent.sessionId.startsWith('codex:')) return null;
+  if (agent.spawnToolUseId || agent.providerId === 'codex' || agent.providerId === 'opencode')
+    return null;
   return {
     id: agent.id,
     sessionId: agent.sessionId,

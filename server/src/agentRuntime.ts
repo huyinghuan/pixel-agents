@@ -44,6 +44,8 @@ import { HookEventHandler } from './hookEventHandler.js';
 import { assignPaletteIfNeeded } from './paletteAssigner.js';
 import { PathSet, pathsMatch } from './pathKey.js';
 import { CodexObserver } from './providers/hook/codex/observer.js';
+import { type LocateSession, observedLocation } from './providers/observedSessions.js';
+import { OpenCodeObserver } from './providers/opencode/observer.js';
 import { SessionRouter } from './sessionRouter.js';
 import { SubagentWatch } from './subagentWatch.js';
 import { cancelPermissionTimer, cancelWaitingTimer } from './timerManager.js';
@@ -93,6 +95,8 @@ export class AgentRuntime {
   readonly subagentWatch: SubagentWatch;
   private hookEventHandler: HookEventHandler;
   private readonly codex: CodexObserver;
+  private readonly locateSession: LocateSession;
+  private openCode?: OpenCodeObserver;
   private lifecycleCallbacks: RuntimeLifecycleCallbacks = {};
   /** Follows agents whose sessions move (EnterWorktree / ExitWorktree). */
   private readonly moves: AgentMoves;
@@ -100,15 +104,11 @@ export class AgentRuntime {
   constructor(
     private readonly store: AgentStateStore,
     private readonly provider: HookProvider,
-    codexDirectories: () => readonly { path: string }[] = () => [],
+    observedDirectories: () => readonly { path: string; name?: string }[] = () => [],
   ) {
-    this.codex = new CodexObserver(
-      store,
-      (cwd) =>
-        this.watchAllSessions.current ||
-        codexDirectories().some((dir) => pathsMatch(dir.path, cwd)),
-      (id) => this.removeAgent(id),
-    );
+    this.locateSession = (cwd) =>
+      observedLocation(cwd, observedDirectories(), this.watchAllSessions.current);
+    this.codex = new CodexObserver(store, this.locateSession, (id) => this.removeAgent(id));
     // Wire module-level dependencies
     setDismissalTracker(this.dismissalTracker);
     setHookProvider(provider);
@@ -311,6 +311,14 @@ export class AgentRuntime {
         }
       },
     });
+  }
+
+  /** Opt-in read-only OpenCode v2 observation for standalone offices. */
+  startOpenCode(): void {
+    this.openCode ??= new OpenCodeObserver(this.store, this.locateSession, (id) =>
+      this.removeAgent(id),
+    );
+    this.openCode.start();
   }
 
   /** Register adapter-specific lifecycle callbacks. */
@@ -635,6 +643,7 @@ export class AgentRuntime {
    * server were already closed by their own exits.
    */
   stop(): void {
+    this.openCode?.dispose();
     this.codex.dispose();
     this.hookEventHandler.dispose();
     this.moves.dispose();

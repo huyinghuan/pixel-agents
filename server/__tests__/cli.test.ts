@@ -66,6 +66,25 @@ function runCli(args: string[]): Promise<{ code: number | null; stdout: string; 
 }
 
 describe('parseArgs', () => {
+  it('opts into OpenCode and extra watch roots independently of shell access', () => {
+    expect(parseArgs([])).toMatchObject({ watchRoots: [], watchOpenCode: false });
+    expect(
+      parseArgs([
+        '--no-terminal',
+        '--watch-root',
+        'work',
+        '--watch-root',
+        'other',
+        '--watch-opencode',
+      ]),
+    ).toMatchObject({
+      terminal: false,
+      watchOpenCode: true,
+      watchRoots: [path.resolve('work'), path.resolve('other')],
+    });
+    expect(() => parseArgs(['--watch-root', '--no-terminal'])).toThrow(CliArgsError);
+  });
+
   // 1. No --port -> ephemeral default (unset), never a hardcoded port
   it('defaults port to undefined (ephemeral) when --port is omitted', () => {
     const args = parseArgs([]);

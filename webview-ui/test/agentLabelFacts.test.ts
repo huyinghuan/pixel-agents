@@ -34,6 +34,11 @@ const tool = (status: string, done = false, permissionWait = false): ToolActivit
 });
 
 describe('agentLabelFactsOf: status and activity', () => {
+  it('reports work before an active session starts its first tool', () => {
+    const facts = agentLabelFactsOf(agent(1, { isActive: true }), input());
+    expect(facts.activity).toBe('Working');
+  });
+
   it('a live tool waiting on permission asks for approval', () => {
     const facts = agentLabelFactsOf(
       agent(1, { isActive: true }),

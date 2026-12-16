@@ -292,6 +292,7 @@ export const AGENT_LABEL_FONT_PX = {
 export const AGENT_ACTIVITY_TEXT = {
   needsApproval: 'Needs approval',
   waitingForInput: 'Waiting for input',
+  working: 'Working',
   idle: 'Idle',
 } as const;
 

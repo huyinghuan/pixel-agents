@@ -57,7 +57,7 @@ function getActivityText(
     }
   }
 
-  return AGENT_ACTIVITY_TEXT.idle;
+  return isActive ? AGENT_ACTIVITY_TEXT.working : AGENT_ACTIVITY_TEXT.idle;
 }
 
 /** What the label over character `input.id` is about, as the label rule reads it. */

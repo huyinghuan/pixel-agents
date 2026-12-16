@@ -81,6 +81,10 @@ export interface CliArgs {
    *  specific --host, that a tokened browser session is privileged under --
    *  typically a reverse proxy's public name. See wsAuth.privilegedHostnames. */
   allowedHosts: string[];
+  /** Additional workspace roots for observing Codex and OpenCode only. */
+  watchRoots: string[];
+  /** Opt into reading OpenCode's local v2 session metadata. */
+  watchOpenCode: boolean;
   /** --rotate-token: replace the persisted server token before starting. */
   rotateToken: boolean;
   /** --pty-host (development only): keep the agents' terminals in a separate
@@ -103,6 +107,8 @@ export function parseArgs(argv: string[]): CliArgs {
     host: '127.0.0.1',
     terminal: true,
     allowedHosts: [],
+    watchRoots: [],
+    watchOpenCode: false,
     rotateToken: false,
     ptyHost: false,
     trustDirectories: false,
@@ -138,6 +144,14 @@ export function parseArgs(argv: string[]): CliArgs {
       }
       args.allowedHosts.push(raw as string);
       i++;
+    } else if (argv[i] === '--watch-root') {
+      const root = argv[++i];
+      if (!root?.trim() || root.startsWith('-')) {
+        throw new CliArgsError('Missing value for --watch-root: expected a directory path.');
+      }
+      args.watchRoots.push(path.resolve(root));
+    } else if (argv[i] === '--watch-opencode') {
+      args.watchOpenCode = true;
     } else if (argv[i] === '--rotate-token') {
       args.rotateToken = true;
     } else if (argv[i] === '--no-terminal') {
@@ -161,6 +175,9 @@ Options:
   --allowed-host <name> Also accept the tokened URL at this host name, e.g. a
                         reverse proxy's (Tailscale Serve). Repeatable. Without
                         it, only localhost and a specific --host are privileged
+  --watch-root <path>   Also observe Codex and OpenCode in this folder, its
+                        subfolders and linked Git worktrees. Repeatable.
+  --watch-opencode      Watch local OpenCode v2 sessions (Node.js 22.13+)
   --rotate-token        Replace the server token. Every URL that carried the
                         old one (bookmarks, other devices) stops working
   --no-terminal         Disable the embedded terminal (watch agents only; no
@@ -356,9 +373,11 @@ async function main(): Promise<void> {
 
   try {
     // Create runtime first (before server.start, so we can pass it in)
-    const runtime = new AgentRuntime(store, claudeProvider, () =>
-      listDirectoryLocations([hostDirectory()]),
-    );
+    const extraRoots = args.watchRoots.map((root) => ({ path: root }));
+    const runtime = new AgentRuntime(store, claudeProvider, () => [
+      ...listDirectoryLocations([hostDirectory()]),
+      ...extraRoots,
+    ]);
 
     // Agents whose terminals outlived the last server (--pty-host): back in
     // the office before any browser connects.
@@ -517,6 +536,8 @@ async function main(): Promise<void> {
       pcShellControl: pcShells,
       packageRoot,
       allowedHosts: args.allowedHosts,
+      watchRoots: args.watchRoots,
+      watchOpenCode: args.watchOpenCode,
       rotateToken: args.rotateToken,
       officeMcp,
     });
@@ -538,6 +559,12 @@ async function main(): Promise<void> {
     // scanners grow per-provider awareness alongside the Settings UI.
     runtime.hooksEnabled.current = getHooksEnabled(claudeProvider.id);
     runtime.watchAllSessions.current = adapter.getSetting('pixel-agents.watchAllSessions', false);
+
+    if (args.watchOpenCode && config.pid === process.pid) {
+      // Reserve saved IDs before the first poll, which can precede webviewReady.
+      runtime.restoreExternalAgents();
+      runtime.startOpenCode();
+    }
 
     // Install hooks on startup if the persisted setting says so — gated on the
     // one-time consent to modify ~/.claude/settings.json.

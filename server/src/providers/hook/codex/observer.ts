@@ -1,8 +1,12 @@
-import * as path from 'node:path';
-
-import { createAgentState } from '../../../agentState.js';
 import type { AgentStateStore } from '../../../agentStateStore.js';
-import { assignPaletteIfNeeded } from '../../../paletteAssigner.js';
+import {
+  addObservedAgent,
+  finishObservedTool,
+  finishObservedTurn,
+  type LocateSession,
+  startObservedTool,
+  updateObservedCheckout,
+} from '../../observedSessions.js';
 import { codexEvent } from './events.js';
 
 /** Hook-only, externally launched Codex sessions. No transcript reads or terminal control. */
@@ -11,7 +15,7 @@ export class CodexObserver {
 
   constructor(
     private readonly store: AgentStateStore,
-    private readonly tracks: (cwd: string) => boolean,
+    private readonly locate: LocateSession,
     private readonly remove: (id: number) => void,
   ) {
     store.on('agentRemoved', this.onRemoved);
@@ -26,36 +30,31 @@ export class CodexObserver {
   handle(raw: unknown): void {
     const event = codexEvent(raw);
     if (!event) return;
-    let id = this.ids.get(event.session_id);
+    const knownId = this.ids.get(event.session_id);
     if (event.hook_event_name === 'SessionEnd') {
-      if (id !== undefined) this.remove(id);
+      if (knownId !== undefined) this.remove(knownId);
       return;
     }
-    if (id === undefined) {
-      if (!this.tracks(event.cwd)) return;
+    let agent = knownId === undefined ? undefined : this.store.get(knownId);
+    if (!agent) {
       // Do not resurrect an inactive session from an isolated post/stop event.
       if (['PostToolUse', 'Stop', 'Interrupt'].includes(event.hook_event_name)) return;
-      id = this.store.nextAgentId.current++;
-      const agent = createAgentState({
-        id,
-        jsonlFile: '',
-        sessionId: `codex:${event.session_id}`,
-        projectDir: event.cwd,
-        cwd: event.cwd,
-        directoryName: path.basename(event.cwd),
-        nickname: 'Codex',
-        isExternal: true,
-        hooksOnly: true,
-        hookDelivered: true,
-        lastDataAt: Date.now(),
-      });
-      this.ids.set(event.session_id, id);
-      assignPaletteIfNeeded(agent, this.store);
-      this.store.set(id, agent);
-      this.store.setAgentStatus(id, { active: false, awaitingInput: false });
+      const location = this.locate(event.cwd);
+      if (!location) return;
+      agent = addObservedAgent(this.store, 'codex', event.session_id, event.cwd, location);
+      this.ids.set(event.session_id, agent.id);
+      if (event.hook_event_name === 'SessionStart') {
+        this.store.setAgentStatus(agent.id, { active: false, awaitingInput: false });
+      }
+    } else if (event.cwd !== agent.cwd || event.hook_event_name === 'UserPromptSubmit') {
+      const location = this.locate(event.cwd);
+      if (!location) {
+        this.remove(agent.id);
+        return;
+      }
+      updateObservedCheckout(this.store, agent, event.cwd, location);
     }
-    const agent = this.store.get(id);
-    if (!agent) return;
+    const id = agent.id;
     agent.lastDataAt = Date.now();
     switch (event.hook_event_name) {
       case 'UserPromptSubmit':
@@ -64,21 +63,13 @@ export class CodexObserver {
       case 'PreToolUse': {
         const toolId = event.tool_use_id ?? 'current';
         const toolName = event.tool_name ?? 'Tool';
-        const status = `Codex: ${toolName}`;
-        agent.activeToolIds.add(toolId);
-        agent.activeToolStatuses.set(toolId, status);
-        agent.activeToolNames.set(toolId, toolName);
-        this.store.broadcast({ type: 'agentToolStart', id, toolId, status, toolName });
+        startObservedTool(this.store, agent, toolId, toolName, `Codex: ${toolName}`);
         this.store.setAgentStatus(id, { active: true });
         break;
       }
       case 'PostToolUse': {
         const toolId = event.tool_use_id ?? 'current';
-        if (agent.activeToolIds.delete(toolId)) {
-          agent.activeToolStatuses.delete(toolId);
-          agent.activeToolNames.delete(toolId);
-          this.store.broadcast({ type: 'agentToolDone', id, toolId });
-        }
+        finishObservedTool(this.store, agent, toolId);
         if (agent.awaitingAnswer) this.store.setAgentStatus(id, { active: true });
         break;
       }
@@ -87,11 +78,7 @@ export class CodexObserver {
         break;
       case 'Stop':
       case 'Interrupt':
-        agent.activeToolIds.clear();
-        agent.activeToolStatuses.clear();
-        agent.activeToolNames.clear();
-        this.store.broadcast({ type: 'agentToolsClear', id });
-        this.store.setAgentStatus(id, { active: false, awaitingInput: false });
+        finishObservedTurn(this.store, agent);
         break;
     }
   }
