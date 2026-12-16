@@ -60,10 +60,11 @@ function buildHooks() {
   // The hook script, and the status line bridge (Settings → Usage Bars).
   const entries = ['claude-hook.ts', 'claude-statusline.ts']
     .map((name) => path.join(hooksDir, name))
+    .concat(path.join(hooksDir, '..', '..', 'codex', 'codex-hook.ts'))
     .filter((entry) => fs.existsSync(entry));
   if (entries.length === 0) return;
   require('esbuild').buildSync({
-    entryPoints: entries,
+    entryPoints: Object.fromEntries(entries.map((entry) => [path.basename(entry, '.ts'), entry])),
     bundle: true,
     platform: 'node',
     target: 'node18',

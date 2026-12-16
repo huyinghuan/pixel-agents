@@ -43,6 +43,7 @@ import type { HookEvent } from './hookEventHandler.js';
 import { HookEventHandler } from './hookEventHandler.js';
 import { assignPaletteIfNeeded } from './paletteAssigner.js';
 import { PathSet, pathsMatch } from './pathKey.js';
+import { CodexObserver } from './providers/hook/codex/observer.js';
 import { SessionRouter } from './sessionRouter.js';
 import { SubagentWatch } from './subagentWatch.js';
 import { cancelPermissionTimer, cancelWaitingTimer } from './timerManager.js';
@@ -91,6 +92,7 @@ export class AgentRuntime {
   /** Shadow-store watcher for unnamed background spawns (sub-agents). */
   readonly subagentWatch: SubagentWatch;
   private hookEventHandler: HookEventHandler;
+  private readonly codex: CodexObserver;
   private lifecycleCallbacks: RuntimeLifecycleCallbacks = {};
   /** Follows agents whose sessions move (EnterWorktree / ExitWorktree). */
   private readonly moves: AgentMoves;
@@ -98,7 +100,15 @@ export class AgentRuntime {
   constructor(
     private readonly store: AgentStateStore,
     private readonly provider: HookProvider,
+    codexDirectories: () => readonly { path: string }[] = () => [],
   ) {
+    this.codex = new CodexObserver(
+      store,
+      (cwd) =>
+        this.watchAllSessions.current ||
+        codexDirectories().some((dir) => pathsMatch(dir.path, cwd)),
+      (id) => this.removeAgent(id),
+    );
     // Wire module-level dependencies
     setDismissalTracker(this.dismissalTracker);
     setHookProvider(provider);
@@ -312,7 +322,11 @@ export class AgentRuntime {
 
   /** Route an incoming hook event to the appropriate agent. */
   handleHookEvent(providerId: string, event: Record<string, unknown>): void {
-    this.hookEventHandler.handleEvent(providerId, event as HookEvent);
+    if (providerId === 'codex') {
+      this.codex.handle(event);
+    } else if (providerId === this.provider.id) {
+      this.hookEventHandler.handleEvent(providerId, event as HookEvent);
+    }
   }
 
   /**
@@ -621,6 +635,7 @@ export class AgentRuntime {
    * server were already closed by their own exits.
    */
   stop(): void {
+    this.codex.dispose();
     this.hookEventHandler.dispose();
     this.moves.dispose();
     this.subagentWatch.dispose();

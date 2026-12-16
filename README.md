@@ -29,6 +29,8 @@ It ships in two forms from the same codebase:
 
 Claude Code is supported today; Codex, Gemini, Cursor, and others are on the roadmap. Want to add support for your favourite CLI? Join our [Discord](https://discord.gg/Yk7jXebv9H) and let us know!
 
+This fork adds [Codex CLI live observation](docs/codex-cli.md) through local hooks.
+
 ![Pixel Agents screenshot](webview-ui/public/office.png)
 
 ## Features

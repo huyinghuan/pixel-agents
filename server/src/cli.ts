@@ -356,7 +356,9 @@ async function main(): Promise<void> {
 
   try {
     // Create runtime first (before server.start, so we can pass it in)
-    const runtime = new AgentRuntime(store, claudeProvider);
+    const runtime = new AgentRuntime(store, claudeProvider, () =>
+      listDirectoryLocations([hostDirectory()]),
+    );
 
     // Agents whose terminals outlived the last server (--pty-host): back in
     // the office before any browser connects.
