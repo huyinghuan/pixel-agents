@@ -1,5 +1,6 @@
 import type { AgentWorktree } from '../../../core/src/messages.js';
 import { CARD_CONTEXT_BAR_HEIGHT_PX, CARD_MUGSHOT_CROP_TOP_ROW } from '../constants.js';
+import { uiText, useLocale } from '../i18n.js';
 import { ContextBar } from '../office/ContextBar.js';
 import { contextLeft, useAgentContextUsed } from '../office/contextGauge.js';
 import type { CardVariant, CloseMode } from './cardBar.js';
@@ -53,14 +54,15 @@ export function AgentCard({
   onClose,
 }: AgentCardProps) {
   const contextUsed = useAgentContextUsed(agentId);
+  const text = uiText(useLocale());
   return (
     <div
       className={`group relative pointer-events-auto flex items-stretch gap-1 p-1 cursor-pointer border-2 shrink-0 ${CARD_VARIANT[variant]}`}
       onClick={() => onSelect(agentId)}
       title={[
-        `Agent ${agentId}`,
+        text.agentNumber(agentId),
         ...(appearance.nickname ? [appearance.nickname] : []),
-        ...(appearance.worktree ? [`worktree ${appearance.worktree.branch}`] : []),
+        ...(appearance.worktree ? [text.worktreeBranch(appearance.worktree.branch)] : []),
       ].join(' · ')}
     >
       <span className="relative flex shrink-0">
@@ -91,7 +93,7 @@ export function AgentCard({
             e.stopPropagation();
             onClose(agentId);
           }}
-          title="Close agent"
+          title={text.closeAgent}
           className={CLOSE_MODE[close]}
         >
           {/* The × is drawn a pixel left of its grid's centre: nudged right,
@@ -114,7 +116,7 @@ export function AgentCard({
           used={contextUsed}
           height={CARD_CONTEXT_BAR_HEIGHT_PX}
           className="absolute left-0 right-0 bottom-0 pointer-events-none"
-          title={`${Math.round(contextLeft(contextUsed) * 100)}% context left`}
+          title={text.contextLeftShort(Math.round(contextLeft(contextUsed) * 100))}
           testId="card-context-bar"
         />
       )}

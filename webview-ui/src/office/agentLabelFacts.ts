@@ -8,6 +8,8 @@
 import type { AgentLabelStatus } from '../../../core/src/agentLabelSetting.js';
 import { AGENT_ACTIVITY_TEXT } from '../constants.js';
 import { type AgentLabelFacts, waitsForInput } from './agentLabelView.js';
+import { moodLabelTagOf } from './engine/characterMood.js';
+import { moodSettings } from './moodSettings.js';
 import type { Character, ToolActivity } from './types.js';
 
 /** A sub-agent's character as the label reads it: useExtensionMessages'
@@ -103,6 +105,7 @@ export function agentLabelFactsOf(ch: Character, input: AgentLabelFactsInput): A
   else if (waitsForInput(ch)) status = 'waitingForInput';
 
   const teamRole = ch.isTeamLead ? 'LEAD' : ch.agentName || null;
+  const moodTag = moodLabelTagOf(ch, moodSettings().enabled);
   return {
     status,
     isSubagent: isSub,
@@ -121,5 +124,6 @@ export function agentLabelFactsOf(ch: Character, input: AgentLabelFactsInput): A
         ? { tokens: ch.contextTokens, maxTokens: ch.maxContextTokens }
         : null,
     checkmarkShowing: hasWaitingBubble && !ch.waitingAwaitingInput,
+    ...(moodTag ? { moodTag } : {}),
   };
 }

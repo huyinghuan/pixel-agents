@@ -75,4 +75,41 @@ describe('Codex observer', () => {
     expect(store.get(1)?.turnStatus).toBe('active');
     observer.dispose();
   });
+
+  it('keeps an active session alive when a single tool runs in an untracked temp workdir', () => {
+    const store = new AgentStateStore();
+    const observer = new CodexObserver(
+      store,
+      (dir) => (dir === cwd ? { directoryName: 'example-project' } : undefined),
+      (id) => store.delete(id),
+    );
+    observer.handle({ hook_event_name: 'UserPromptSubmit', session_id: 'a', cwd });
+    expect(store.size).toBe(1);
+    observer.handle({
+      hook_event_name: 'PreToolUse',
+      session_id: 'a',
+      cwd: resolve('untracked-temp'),
+      tool_name: 'Bash',
+      tool_use_id: 't1',
+    });
+    expect(store.size).toBe(1);
+    expect(store.get(1)?.turnStatus).toBe('active');
+    expect([...store.get(1)!.activeToolIds]).toEqual(['t1']);
+    observer.handle({
+      hook_event_name: 'PostToolUse',
+      session_id: 'a',
+      cwd: resolve('untracked-temp'),
+      tool_use_id: 't1',
+    });
+    expect(store.size).toBe(1);
+    expect(store.get(1)!.activeToolIds.size).toBe(0);
+    // Moving the session itself on a new UserPromptSubmit outside tracked roots still removes it.
+    observer.handle({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'a',
+      cwd: resolve('untracked-temp'),
+    });
+    expect(store.size).toBe(0);
+    observer.dispose();
+  });
 });

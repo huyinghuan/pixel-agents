@@ -174,6 +174,8 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
     main.tsx                         React entry (StrictMode + createRoot)
     App.tsx                          Composition root (hooks + components + EditActionBar)
     constants.ts                     Webview magic numbers/strings
+    i18n.ts                          Client-side i18n (en / zh-CN): per-browser localStorage store auto-detecting zh* navigator.language, activity/mood/role/radio/furniture translators, and UI string tables
+    audioContext.ts                  Shared Web Audio AudioContext singleton + unlock helper (used by notificationSound.ts and office/moodSound.ts)
     notificationSound.ts             Web Audio API chime, audio only: playChime(moment) — the done chime for turnDone and waitingForInput, the permission tap for permissionRequest, gated by the master switch and the moment's switch (read from settings/settingsStore.ts), at the set volume — previewChime(volume) for the slider, unlockAudio; the e2e `playedSounds` log (recorded before the gates)
     changelogData.ts                 Changelog modal content; the project's links; creditedContributors (About's list: the entries' contributors plus CHANGELOG_FILE_CREDITS, those CHANGELOG.md alone names)
     settings/                        The Settings window (office-ui.md → "Settings window")
@@ -185,8 +187,8 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
       externalAssetsStore.ts         The external assets the server lists (externalAssetsLoaded) outside React: handleExternalAssetsMessage, useExternalAssets (read by the External assets page)
       hooksStatusStore.ts            Each provider's hooksStatus outside React (like usageStore): `installed` (the ACTUAL install state), `seq` (arrivals: a failed install re-reports the same value), `terms` (its consent copy); handleHooksStatusMessage (useExtensionMessages, whose branch still moots the consent queue), hooksReported, useHooksStatus — read by useIntroTour (the verdict), ProviderPage and App (the Intro's hooks box)
       rows.tsx                       The row primitives: SettingRow (the frame, `settings-row` + `data-name`), SwitchRow (pending, error, warning, server-owned terms behind a Read more), ChoiceRow (string or number values) on ChoiceButtons (a radiogroup of options, an option may be inert: lit, never chosen — a tool group's Custom), TextFieldRow (a typed path and its button: Save Sent Files To, Link Asset), ActionRow, ConfirmLine (a question asked in place: an import's Replace, an imported asset's Delete); SubRows (rows set in: the ones under a switch, or the cases of one titled line)
-      pages/GeneralPage.tsx          General: Watch All Sessions, Display Headless as Ghosts (where the office runs terminals), the host's own Directories, Show Areas
-      pages/SoundPage.tsx            Sound: Music Player, Sound Notifications and set in under it, only while it is on, Chime Volume (a slider that saves and plays the chime once when a drag lets go, or, moved with no pointer held, when it rests, SOUND_VOLUME_SETTLE_MS; a move not yet saved is saved when the row leaves) and the three moments' switches
+      pages/GeneralPage.tsx          General: Watch All Sessions, Display Headless as Ghosts (where the office runs terminals), the host's own Directories, Show Areas, Character Moods (per browser), Language (per browser)
+      pages/SoundPage.tsx            Sound: Music Player, Character Mood Sounds (per browser), Sound Notifications and set in under it, only while it is on, Chime Volume (a slider that saves and plays the chime once when a drag lets go, or, moved with no pointer held, when it rests, SOUND_VOLUME_SETTLE_MS; a move not yet saved is saved when the row leaves) and the three moments' switches
       pages/AgentsPage.tsx           Agents: Permission Mode, Save Sent Files To (the labels are its sub-category's page, AgentLabelsPage)
       pages/PermissionModeRow.tsx    Agents → Permission Mode: a ChoiceRow of the modes the host's CLI offers (`settingsLoaded.offeredPermissionModes`) under one line; a choice sends `setPermissionMode`
       pages/AgentLabelsPage.tsx      Agents → Labels, the Agent Labels page (a sub-category, `agent-labels`): the preview, then under "Show agent labels when:" one switch per status the resting agent label shows in (Agent Is Working, Waiting for Permission, Waiting for Input, Turn Is Done), Show Permission Bubble (the permission request's speech bubble), the resting and hovered parts (a checkbox per part), Label Size, Resting Opacity, Reset Agent Labels; each change sends the whole setting (`setAgentLabel`)
@@ -205,6 +207,7 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
       pages/AboutPage.tsx            About: centred, no rows: the wordmark, the version, thanks, links (website, GitHub, Discord), the contributors (changelogData's creditedContributors)
     components/                      React UI (toolbars, modals, settings)
       BottomToolbar.tsx, ZoomControls.tsx, InfoModal.tsx,
+      ReadOnlyPreferences.tsx        Read-only office Preferences popover (bottom-left desktop, top-left phone) exposing per-browser switches: Language, Music Player, Character Moods, Character Mood Sounds
       DebugView.tsx, ui/Button.tsx, ...
       ui/Switch.tsx                  The pixel-art on/off switch (`role="switch"`, `aria-checked`; `pending` holds it still and ignores clicks): Settings' on/off rows. The Checkbox stays for multi-select lists
       ui/ReadMore.tsx                ReadMoreButton (the "Read more" link) + TermsModal (the server's terms, paragraphs on blank lines, to read and close): the Intro's choice cards and Settings' switch rows alike
@@ -312,12 +315,16 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
       toolUtils.ts                   STATUS_TO_TOOL mapping, extractToolName (DOM-free; defaultZoom lives in useEditorActions)
       projection.ts                  World→screen math shared by renderer + DOM overlays (mapOffset, overlayProjection)
       agentLabelView.ts              What an agent label shows (pure, no office state): agentLabelView(setting, facts, look) → the form (resting | hovered), the chosen parts the agent has in drawing order (a sub-agent's fixed), the close button, the size and the opacity, or nothing; agentLabelsRest (whether resting labels show at all: some status and some part — the Furniture labels rest where they do); agentLabelHasBox (whether the box is drawn: a part inside it or the close button — the gauge hangs under it); agentLabelName (the name part: core's agentLabelOf without the Directory); speechBubbleKind (the speech bubble over a character: the "…" of a permission request, the Done checkmark; none for waiting for input) and speechBubbleShown (the permission bubble switch: whether that bubble is drawn); AgentLabelFacts (plain values: status, activity, dot, team role, Directory, Nickname, character name, branch, gauge)
-      agentLabelFacts.ts             agentLabelFactsOf(character, { id, selected, agentTools, subagentTools, subagentCharacters, characterNameOf }) → AgentLabelFacts: the status, the activity (needs approval, waiting for input, the newest live tool, a sub-agent's title or, selected, its live row, else idle), the dot, the parts and the gauge (once reported, never a sub-agent's); pure, Node-tested
+      agentLabelFacts.ts             agentLabelFactsOf(character, { id, selected, agentTools, subagentTools, subagentCharacters, characterNameOf }) → AgentLabelFacts: the status, the activity (needs approval, waiting for input, the newest live tool, a sub-agent's title or, selected, its live row, else idle), the dot, the parts, the gauge (once reported, never a sub-agent's), and optional hovered moodTag; pure, Node-tested
+      moodSettings.ts                Per-browser localStorage store for Character Moods and Character Mood Sounds switches (both default on)
+      moodSound.ts                   Procedural 8-bit Web Audio sound effects for character moods, keyboard smashes, steam, naps, pokes and pet hearts (shares AudioContext via src/audioContext.ts)
       colorize.ts                    Colorize (grayscale→HSL) + Adjust (HSL shift)
       floorTiles.ts                  Floor sprite storage + colorized cache
       wallTiles.ts                   Wall auto-tile: 16 bitmask sprites per set, each tile in its own set + colour, joins only between walls of the same height
       sprites/
         spriteData.ts                Pixel data (characters, furniture, tiles, bubbles); every setCharacterTemplates is announced (subscribeCharacterTemplates), so a mounted CharacterMugShot redraws when the cast arrives or is edited
+        mood-sprites.json            Pixel-art comic mood emote badges (anger, sweat, tired, smash, relief, zzz, startled, shy)
+        moodSprites.ts               Resolves mood-sprites.json into SpriteData matrices
         spriteCache.ts               SpriteData → offscreen canvas, per-zoom WeakMap
       editor/
         editorActions.ts             core's layout/editOps.ts, the catalogue-taking ops bound to the webview's catalogue
@@ -335,6 +342,8 @@ webview-ui/                          React 19 + Canvas UI (depends only on core/
         visitsController.ts          VisitsController (os.visits): each character's errand stack (Character.errands) — the server Visit at the bottom, a local errand (MessageShow, BuildoutWork) pushed above; each kind an Errand (step), finishing one uncovers the one below (walked again), else back to the usual FSM; start/end/showMessage/sendBuilder/gistOf/stopOf/drop
         buildoutPlayer.ts            BuildoutPlayer (os.buildout): the Buildout playing — plan, clock, frame, tile maps (start/stop/advance, layout(), tileMap(), render())
         blink.ts                     Each character's blink clock (startBlink/tickBlink, skewed random gaps, some doubles, fewer while working)
+        loungeSeating.ts             Tiered lounge/sofa seat picker for idle characters (prefers sofas > cushioned chairs/benches > Lounge-area seats; temporary `restSeatId`, never replaces assigned workstation `seatId`)
+        characterMood.ts             Pure character mood & easter-egg FSM (work strain escalation: annoyed → exhausted → keyboard smash + workstation shake, relief on turn end, context >= 80% overheat steam, idle/wait Zzz naps, click pokes & 3-poke rage smash, particles, hover moodTag)
         officeState.ts               Game world (layout, characters, seats, selection, subagents, consent greeter)
         gameLoop.ts                  rAF loop with delta-time cap (0.1 s)
         renderer.ts                  Canvas: tiles, z-sorted entities, overlays; renderFrame(ctx, FrameInput)

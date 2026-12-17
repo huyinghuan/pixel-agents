@@ -16,6 +16,7 @@ import type {
   AgentLabelSize,
   AgentLabelStatus,
 } from '../../../core/src/agentLabelSetting.js';
+import type { MoodLabelTone } from './types.js';
 
 export type { AgentLabelPart, AgentLabelSize };
 
@@ -71,6 +72,8 @@ export interface AgentLabelFacts {
   gauge: { tokens: number; maxTokens: number } | null;
   /** Its finished turn's checkmark bubble is showing (the first moments of Done). */
   checkmarkShowing: boolean;
+  /** Optional playful mood line shown only on hovered/selected labels when active. */
+  moodTag?: { text: string; tone: MoodLabelTone } | null;
 }
 
 /** How the user is looking at the character, and where. */

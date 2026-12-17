@@ -23,6 +23,10 @@ declare global {
         /** The tile it stands on (or is leaving, mid-step). */
         col: number;
         row: number;
+        /** Current mood stage & active floating emote (when moods are enabled). */
+        moodStage?: 'calm' | 'annoyed' | 'exhausted';
+        moodEmote?: string | null;
+        isSmashing?: boolean;
       }>;
       /** The character the camera follows (null = free camera). */
       getCameraFollowId?: () => number | null;
@@ -171,6 +175,9 @@ export function installTestHooks(officeStateRef: { current: OfficeState | null }
       repeat: ch.repeat,
       col: ch.tileCol,
       row: ch.tileRow,
+      moodStage: ch.mood.stage,
+      moodEmote: ch.mood.emote,
+      isSmashing: ch.mood.smashTimer > 0,
     }));
   };
 

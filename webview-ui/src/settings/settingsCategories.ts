@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 
+import { currentLocale, uiText } from '../i18n.js';
 import { AboutPage } from './pages/AboutPage.js';
 import { AgentLabelsPage } from './pages/AgentLabelsPage.js';
 import { AgentsPage } from './pages/AgentsPage.js';
@@ -50,29 +51,42 @@ export interface SettingsCategory {
   Page: ComponentType<SettingsPageProps>;
 }
 
+function categoryTitle(id: string): string {
+  return uiText(currentLocale()).settings.categories[id]?.title ?? id;
+}
+
+function categoryPageTitle(id: string): string {
+  const entry = uiText(currentLocale()).settings.categories[id];
+  return entry?.pageTitle ?? entry?.title ?? id;
+}
+
 /** The Settings window's categories, in the order the side panel lists them. */
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
-  { id: 'general', title: () => 'General', Page: GeneralPage },
-  { id: 'sound', title: () => 'Sound', Page: SoundPage },
-  { id: 'agents', title: () => 'Agents', Page: AgentsPage },
+  { id: 'general', title: () => categoryTitle('general'), Page: GeneralPage },
+  { id: 'sound', title: () => categoryTitle('sound'), Page: SoundPage },
+  { id: 'agents', title: () => categoryTitle('agents'), Page: AgentsPage },
   {
     id: 'agent-labels',
     parent: 'agents',
-    title: () => 'Labels',
-    pageTitle: () => 'Agent Labels',
+    title: () => categoryTitle('agent-labels'),
+    pageTitle: () => categoryPageTitle('agent-labels'),
     Page: AgentLabelsPage,
   },
   // One per hook provider with something to configure; Claude Code is the only one.
   { id: 'claude-code', title: (facts) => facts.providerName, Page: ProviderPage },
   {
     id: 'pixel-office-mcp',
-    title: () => 'Pixel Office MCP',
+    title: () => categoryTitle('pixel-office-mcp'),
     exists: (facts) => facts.officeMcpOffered,
     Page: OfficeMcpPage,
   },
-  { id: 'external-assets', title: () => 'External assets', Page: ExternalAssetsPage },
-  { id: 'help', title: () => 'Help', Page: HelpPage },
-  { id: 'about', title: () => 'About', ownHeading: true, Page: AboutPage },
+  {
+    id: 'external-assets',
+    title: () => categoryTitle('external-assets'),
+    Page: ExternalAssetsPage,
+  },
+  { id: 'help', title: () => categoryTitle('help'), Page: HelpPage },
+  { id: 'about', title: () => categoryTitle('about'), ownHeading: true, Page: AboutPage },
 ];
 
 /**

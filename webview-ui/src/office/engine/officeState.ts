@@ -12,7 +12,10 @@ import {
   GREETER_ID,
   INACTIVE_SEAT_TIMER_MIN_SEC,
   INACTIVE_SEAT_TIMER_RANGE_SEC,
+  LOUNGE_INITIAL_DESK_REST_MAX_SEC,
+  LOUNGE_INITIAL_DESK_REST_MIN_SEC,
   MAX_PET_ID_LENGTH,
+  MOOD_TIRED_BLINK_EXTRA_SEC,
   PET_HIT_HALF_WIDTH,
   PET_HIT_HEIGHT,
   WAITING_BUBBLE_DURATION_SEC,
@@ -26,6 +29,8 @@ import {
   layoutToSeats,
   layoutToTileMap,
 } from '../layout/layoutSerializer.js';
+import { moodSettings } from '../moodSettings.js';
+import { playMoodSound } from '../moodSound.js';
 import { getPetCount, getPetName } from '../sprites/petSpriteData.js';
 import { getLoadedCharacterCount } from '../sprites/spriteData.js';
 import type {
@@ -42,6 +47,13 @@ import { CharacterState, Direction, PetState, TILE_SIZE } from '../types.js';
 import { tickBlink } from './blink.js';
 import { BuildoutPlayer } from './buildoutPlayer.js';
 import {
+  isDozingOff,
+  onCharacterTurnEnded,
+  pokeCharacterMood,
+  resetCharacterMood,
+  tickCharacterMood,
+} from './characterMood.js';
+import {
   createCharacter,
   restInChair,
   updateCharacter,
@@ -49,6 +61,7 @@ import {
   updateVisit,
 } from './characters.js';
 import { GreeterHandoff } from './greeterHandoff.js';
+import { hasAnyLoungeSeats, pickReachableLoungeSeat } from './loungeSeating.js';
 import { advanceMatrixEffect, startMatrixEffect } from './matrixEffectState.js';
 import { createPet, updatePet } from './petEntity.js';
 import { PiecesController } from './piecesController.js';
@@ -298,6 +311,7 @@ export class OfficeState {
 
     // First pass: try to keep characters at their existing seats
     for (const ch of this.characters.values()) {
+      ch.restSeatId = null;
       if (ch.seatId && this.seats.has(ch.seatId)) {
         const seat = this.seats.get(ch.seatId)!;
         if (!seat.assigned) {
@@ -452,12 +466,19 @@ export class OfficeState {
     return `${seat.seatCol},${seat.seatRow}`;
   }
 
-  /** Temporarily unblock a character's own seat, run fn, then re-block */
+  /** Temporarily unblock a character's own seat (and any claimed lounge rest seat),
+   *  run fn, then re-block only the keys that were actually blocked. */
   private withOwnSeatUnblocked<T>(ch: Character, fn: () => T): T {
-    const key = this.ownSeatKey(ch);
-    if (key) this.blockedTiles.delete(key);
+    const unblocked: string[] = [];
+    for (const uid of [ch.seatId, ch.restSeatId]) {
+      if (!uid) continue;
+      const seat = this.seats.get(uid);
+      if (!seat) continue;
+      const key = `${seat.seatCol},${seat.seatRow}`;
+      if (this.blockedTiles.delete(key)) unblocked.push(key);
+    }
     const result = fn();
-    if (key) this.blockedTiles.add(key);
+    for (const key of unblocked) this.blockedTiles.add(key);
     return result;
   }
 
@@ -891,6 +912,7 @@ export class OfficeState {
       if (seat) seat.assigned = false;
       ch.seatId = null;
     }
+    ch.restSeatId = null;
     this.forgetSelection(id);
     // Never shown (its launcher was still on its way): it just goes.
     if (ch.spawnHeld) {
@@ -978,6 +1000,7 @@ export class OfficeState {
     if (!seat || seat.assigned) return;
     seat.assigned = true;
     ch.seatId = seatId;
+    ch.restSeatId = null;
     // Pathfind to new seat (unblock own seat tile for this query)
     const path = this.withOwnSeatUnblocked(ch, () =>
       findPath(ch.tileCol, ch.tileRow, seat.seatCol, seat.seatRow, this.tileMap, this.blockedTiles),
@@ -1032,6 +1055,7 @@ export class OfficeState {
   sendToSeat(agentId: number): void {
     const ch = this.characters.get(agentId);
     if (!ch || !ch.seatId) return;
+    ch.restSeatId = null;
     this.visits.drop(ch); // the user's word ends a visit (a Message show too)
     const seat = this.seats.get(ch.seatId);
     if (!seat) return;
@@ -1070,6 +1094,7 @@ export class OfficeState {
     );
     if (path.length === 0) return false;
     this.visits.drop(ch); // the user's word ends a visit (a Message show too)
+    ch.restSeatId = null;
     ch.path = path;
     ch.moveProgress = 0;
     ch.state = CharacterState.WALK;
@@ -1262,19 +1287,41 @@ export class OfficeState {
         ch.seatTimer = -1;
         ch.path = [];
         ch.moveProgress = 0;
+        if (moodSettings().enabled) {
+          for (const cue of onCharacterTurnEnded(ch)) playMoodSound(cue);
+        }
       }
       this.rebuildFurnitureInstances();
     }
   }
 
+  /** Playful poke reaction when the user clicks a character in the office. */
+  pokeCharacter(id: number): void {
+    if (!moodSettings().enabled) return;
+    const ch = this.characters.get(id);
+    if (!ch) return;
+    for (const cue of pokeCharacterMood(ch)) playMoodSound(cue);
+  }
+
   /** Start an agent at rest: not working, and seated for a usual rest when it has a chair
-   *  (then it gets up and wanders); without one it stands at once. */
+   *  (then it gets up and strolls to a lounge sofa if the layout has any, or wanders);
+   *  without one it stands at once. */
   restAgent(id: number): void {
     const ch = this.characters.get(id);
     if (!ch) return;
     ch.isActive = false;
-    if (ch.seatId && ch.state === CharacterState.TYPE) restInChair(ch);
-    else ch.seatTimer = 0;
+    ch.restSeatId = null;
+    if (ch.seatId && ch.state === CharacterState.TYPE) {
+      if (hasAnyLoungeSeats(this.layout, this.seats, this.seatWorkstations)) {
+        ch.seatTimer =
+          LOUNGE_INITIAL_DESK_REST_MIN_SEC +
+          Math.random() * (LOUNGE_INITIAL_DESK_REST_MAX_SEC - LOUNGE_INITIAL_DESK_REST_MIN_SEC);
+      } else {
+        restInChair(ch);
+      }
+    } else {
+      ch.seatTimer = 0;
+    }
     this.rebuildFurnitureInstances();
   }
 
@@ -1433,6 +1480,7 @@ export class OfficeState {
     if (!pet) return;
     pet.bubbleType = 'heart';
     pet.bubbleTimer = WAITING_BUBBLE_DURATION_SEC;
+    playMoodSound('petHeart');
   }
 
   /** Dismiss the heart bubble on click; collapses timer to a fast fade. */
@@ -1544,9 +1592,15 @@ export class OfficeState {
       this.greeter = null;
     }
 
+    const moodsOn = moodSettings().enabled;
+    const loungeAvailable = hasAnyLoungeSeats(this.layout, this.seats, this.seatWorkstations);
     const toDelete: number[] = [];
     for (const ch of this.characters.values()) {
-      tickBlink(ch, dt, ch.state === CharacterState.TYPE);
+      const wasShut = ch.blinkShut > 0;
+      const nowShut = tickBlink(ch, dt, ch.state === CharacterState.TYPE);
+      if (moodsOn && !wasShut && nowShut && (ch.mood.stage === 'exhausted' || isDozingOff(ch))) {
+        ch.blinkShut += MOOD_TIRED_BLINK_EXTRA_SEC;
+      }
       const effect = advanceMatrixEffect(ch, dt);
       if (effect !== 'none') {
         if (effect === 'despawned') toDelete.push(ch.id);
@@ -1570,9 +1624,42 @@ export class OfficeState {
       } else if (!this.visits.step(ch, dt)) {
         // On no errand: the usual FSM. Temporarily unblock own seat so
         // character can pathfind to it
+        const pickRestSeat = loungeAvailable
+          ? () =>
+              pickReachableLoungeSeat(
+                ch,
+                this.layout,
+                this.seats,
+                this.seatWorkstations,
+                this.characters,
+                this.tileMap,
+                this.blockedTiles,
+              )
+          : undefined;
         this.withOwnSeatUnblocked(ch, () =>
-          updateCharacter(ch, dt, this.walkableTiles, this.seats, this.tileMap, this.blockedTiles),
+          updateCharacter(
+            ch,
+            dt,
+            this.walkableTiles,
+            this.seats,
+            this.tileMap,
+            this.blockedTiles,
+            pickRestSeat,
+          ),
         );
+      }
+
+      if (moodsOn) {
+        for (const cue of tickCharacterMood(ch, dt)) playMoodSound(cue);
+      } else if (
+        ch.mood.emote !== null ||
+        ch.mood.particles.length > 0 ||
+        ch.mood.workStrainSec > 0 ||
+        ch.mood.restSec > 0 ||
+        ch.mood.smashTimer > 0 ||
+        ch.mood.pokeTimer > 0
+      ) {
+        resetCharacterMood(ch.mood);
       }
 
       if (ch.saying) {

@@ -7,6 +7,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
 } from '../constants.js';
+import { uiText, useLocale } from '../i18n.js';
 import { Button } from './ui/Button.js';
 import { PixelIcon } from './ui/PixelIcon.js';
 import { PixelText } from './ui/PixelText.js';
@@ -88,6 +89,7 @@ export function MobileZoomLevel({ zoom }: { zoom: number }) {
 }
 
 export function ZoomControls({ zoom, onZoomChange, sidebar }: ZoomControlsProps) {
+  const zoomText = uiText(useLocale()).zoom;
   const flash = useZoomFlash(zoom);
   const [hovered, setHovered] = useState(false);
   // Bumped per toggle: remounts the icon so its pop plays (never on first paint).
@@ -130,7 +132,7 @@ export function ZoomControls({ zoom, onZoomChange, sidebar }: ZoomControlsProps)
             onClick={() => onZoomChange(zoom + 1)}
             disabled={maxDisabled}
             className="border-border! shadow-pixel disabled:hover:bg-btn-bg disabled:cursor-default disabled:opacity-(--btn-disabled-opacity)"
-            title="Zoom in (Ctrl+Scroll)"
+            title={zoomText.zoomIn}
           >
             <PixelIcon name="zoomIn" />
           </Button>
@@ -139,7 +141,7 @@ export function ZoomControls({ zoom, onZoomChange, sidebar }: ZoomControlsProps)
             onClick={() => onZoomChange(zoom - 1)}
             disabled={minDisabled}
             className="border-border! shadow-pixel disabled:hover:bg-btn-bg disabled:cursor-default disabled:opacity-(--btn-disabled-opacity)"
-            title="Zoom out (Ctrl+Scroll)"
+            title={zoomText.zoomOut}
           >
             <PixelIcon name="zoomOut" />
           </Button>

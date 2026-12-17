@@ -1,5 +1,7 @@
+import { type Locale, LOCALE_OPTIONS, setLocale, uiText, useLocale } from '../../i18n.js';
+import { setMoodsEnabled, useMoodSettings } from '../../office/moodSettings.js';
 import { isBrowserRuntime } from '../../runtime.js';
-import { SwitchRow } from '../rows.js';
+import { ChoiceRow, SwitchRow } from '../rows.js';
 import type { SettingsPageProps } from '../settingsEnv.js';
 import {
   changeGhostHeadlessAgents,
@@ -22,18 +24,21 @@ export interface GeneralEnv {
 export function GeneralPage({ env }: SettingsPageProps) {
   const { areasAvailable, runsTerminals } = env.general;
   const { showAreas, watchAllSessions, ghostHeadlessAgents, showHostDirectories } = useSettings();
+  const moods = useMoodSettings();
+  const locale = useLocale();
+  const t = uiText(locale).settings.general;
   return (
     <>
       <SwitchRow
-        name="Watch All Sessions"
-        description="Bring in sessions started anywhere on this machine, not only in the office's folders."
+        name={t.watchAll}
+        description={t.watchAllDesc}
         checked={watchAllSessions}
         onChange={() => changeWatchAllSessions(!watchAllSessions)}
       />
       {runsTerminals && (
         <SwitchRow
-          name="Display Headless as Ghosts"
-          description="Draw agents the office has no terminal for (sessions it brought in from elsewhere) see-through."
+          name={t.ghosts}
+          description={t.ghostsDesc}
           checked={ghostHeadlessAgents}
           onChange={() => changeGhostHeadlessAgents(!ghostHeadlessAgents)}
         />
@@ -42,23 +47,32 @@ export function GeneralPage({ env }: SettingsPageProps) {
           host contributes: VS Code its workspace folders, standalone the
           directory the server was started from. */}
       <SwitchRow
-        name={isBrowserRuntime ? 'Show Start Directory' : 'Show Workspace Folders'}
-        description={
-          isBrowserRuntime
-            ? 'List the folder Pixel Agents was started in among the Directories to launch into.'
-            : "List this window's workspace folders among the Directories to launch into."
-        }
+        name={isBrowserRuntime ? t.showStartDir : t.showWorkspaceFolders}
+        description={isBrowserRuntime ? t.showStartDirDesc : t.showWorkspaceFoldersDesc}
         checked={showHostDirectories}
         onChange={() => changeShowHostDirectories(!showHostDirectories)}
       />
       {areasAvailable && (
         <SwitchRow
-          name="Show Areas"
-          description="Tint each Area of the office in its colour, not only while editing Areas."
+          name={t.showAreas}
+          description={t.showAreasDesc}
           checked={showAreas}
           onChange={() => changeShowAreas(!showAreas)}
         />
       )}
+      <SwitchRow
+        name={t.characterMoods}
+        description={t.characterMoodsDesc}
+        checked={moods.enabled}
+        onChange={setMoodsEnabled}
+      />
+      <ChoiceRow<Locale>
+        name={t.language}
+        description={t.languageDesc}
+        value={locale}
+        options={LOCALE_OPTIONS}
+        onChange={setLocale}
+      />
     </>
   );
 }

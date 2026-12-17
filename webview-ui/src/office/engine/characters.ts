@@ -3,6 +3,10 @@ import {
   DEFAULT_MAX_CONTEXT_TOKENS,
   HELPER_FOLLOW_RADIUS_TILES,
   HELPER_STAND_UP_DELAY_SEC,
+  LOUNGE_DIRECT_CHANCE,
+  LOUNGE_MAX_WANDER_BEFORE_SEAT,
+  LOUNGE_PAUSE_MAX_SEC,
+  LOUNGE_PAUSE_MIN_SEC,
   SEAT_REST_MAX_SEC,
   SEAT_REST_MIN_SEC,
   TYPE_FRAME_DURATION_SEC,
@@ -14,6 +18,7 @@ import {
   WANDER_PAUSE_MAX_SEC,
   WANDER_PAUSE_MIN_SEC,
 } from '../../constants.js';
+import { moodSettings } from '../moodSettings.js';
 import type { CharacterSprites } from '../sprites/spriteData.js';
 import { isReadingToolName } from '../toolUtils.js';
 import type {
@@ -26,6 +31,7 @@ import type {
 } from '../types.js';
 import { CharacterState, Direction, TILE_SIZE } from '../types.js';
 import { startBlink } from './blink.js';
+import { createCharacterMood, typingFrameDuration } from './characterMood.js';
 
 /** Whether a tool should show the reading animation (vs typing). Taxonomy comes
  *  from the active HookProvider via the `providerCapabilities` message. */
@@ -99,8 +105,14 @@ export function createCharacter(
     ...startBlink(),
     contextTokens: 0,
     maxContextTokens: DEFAULT_MAX_CONTEXT_TOKENS,
+    mood: createCharacterMood(),
   };
 }
+
+export type LoungeSeatPick = {
+  seatId: string;
+  path: Array<{ col: number; row: number }>;
+};
 
 export function updateCharacter(
   ch: Character,
@@ -109,13 +121,43 @@ export function updateCharacter(
   seats: Map<string, Seat>,
   tileMap: TileTypeVal[][],
   blockedTiles: Set<string>,
+  pickRestSeat?: () => LoungeSeatPick | null,
 ): void {
   ch.frameTimer += dt;
 
   switch (ch.state) {
     case CharacterState.TYPE: {
-      if (ch.frameTimer >= TYPE_FRAME_DURATION_SEC) {
-        ch.frameTimer -= TYPE_FRAME_DURATION_SEC;
+      // If active work resumed while resting on a lounge sofa (not at own seat),
+      // immediately stand up and walk back to the assigned workstation seat.
+      if (ch.isActive && ch.restSeatId) {
+        ch.restSeatId = null;
+        ch.seatTimer = 0;
+        if (ch.seatId) {
+          const workSeat = seats.get(ch.seatId);
+          if (workSeat && (ch.tileCol !== workSeat.seatCol || ch.tileRow !== workSeat.seatRow)) {
+            const path = findPath(
+              ch.tileCol,
+              ch.tileRow,
+              workSeat.seatCol,
+              workSeat.seatRow,
+              tileMap,
+              blockedTiles,
+            );
+            if (path.length > 0) {
+              ch.path = path;
+              ch.moveProgress = 0;
+              ch.state = CharacterState.WALK;
+              ch.frame = 0;
+              ch.frameTimer = 0;
+              break;
+            }
+          }
+        }
+      }
+
+      const frameDur = typingFrameDuration(ch, moodSettings().enabled);
+      if (ch.frameTimer >= frameDur) {
+        ch.frameTimer -= frameDur;
         ch.frame = (ch.frame + 1) % 2;
       }
       // If no longer active, stand up and start wandering (after seatTimer expires).
@@ -125,11 +167,16 @@ export function updateCharacter(
           ch.seatTimer -= dt;
           break;
         }
+        const wasOnLounge = Boolean(ch.restSeatId);
         ch.seatTimer = 0; // clear sentinel
+        ch.restSeatId = null;
         ch.state = CharacterState.IDLE;
         ch.frame = 0;
         ch.frameTimer = 0;
-        ch.wanderTimer = randomRange(WANDER_PAUSE_MIN_SEC, WANDER_PAUSE_MAX_SEC);
+        ch.wanderTimer =
+          !wasOnLounge && pickRestSeat
+            ? randomRange(LOUNGE_PAUSE_MIN_SEC, LOUNGE_PAUSE_MAX_SEC)
+            : randomRange(WANDER_PAUSE_MIN_SEC, WANDER_PAUSE_MAX_SEC);
         ch.wanderCount = 0;
         ch.wanderLimit = randomInt(WANDER_MOVES_BEFORE_REST_MIN, WANDER_MOVES_BEFORE_REST_MAX);
       }
@@ -142,6 +189,7 @@ export function updateCharacter(
       if (ch.seatTimer < 0) ch.seatTimer = 0; // clear turn-end sentinel
       // If became active, pathfind to seat
       if (ch.isActive) {
+        ch.restSeatId = null;
         if (!ch.seatId) {
           // No seat assigned — type in place
           ch.state = CharacterState.TYPE;
@@ -178,6 +226,37 @@ export function updateCharacter(
       // Countdown wander timer
       ch.wanderTimer -= dt;
       if (ch.wanderTimer <= 0) {
+        // Prefer relaxing on a free lounge sofa/chair over aimless wandering
+        if (
+          pickRestSeat &&
+          !ch.waitingAwaitingInput &&
+          ch.bubbleType !== 'permission' &&
+          (ch.wanderCount >= LOUNGE_MAX_WANDER_BEFORE_SEAT || Math.random() < LOUNGE_DIRECT_CHANCE)
+        ) {
+          const loungePick = pickRestSeat();
+          if (loungePick) {
+            const loungeSeat = seats.get(loungePick.seatId);
+            if (loungeSeat) {
+              ch.restSeatId = loungePick.seatId;
+              if (loungePick.path.length > 0) {
+                ch.path = loungePick.path;
+                ch.moveProgress = 0;
+                ch.state = CharacterState.WALK;
+                ch.frame = 0;
+                ch.frameTimer = 0;
+                break;
+              }
+              // Already on the lounge seat tile
+              ch.state = CharacterState.TYPE;
+              ch.dir = loungeSeat.facingDir;
+              restInChair(ch);
+              ch.wanderCount = 0;
+              ch.frame = 0;
+              ch.frameTimer = 0;
+              break;
+            }
+          }
+        }
         // Check if we've wandered enough — return to seat for a rest
         if (ch.wanderCount >= ch.wanderLimit && ch.seatId) {
           const seat = seats.get(ch.seatId);
@@ -238,6 +317,7 @@ export function updateCharacter(
         ch.y = center.y;
 
         if (ch.isActive) {
+          ch.restSeatId = null;
           if (!ch.seatId) {
             // No seat — type in place
             ch.state = CharacterState.TYPE;
@@ -251,6 +331,24 @@ export function updateCharacter(
             }
           }
         } else {
+          // Arrived at a claimed lounge sofa — sit down and relax!
+          if (ch.restSeatId) {
+            const restSeat = seats.get(ch.restSeatId);
+            if (restSeat && ch.tileCol === restSeat.seatCol && ch.tileRow === restSeat.seatRow) {
+              ch.state = CharacterState.TYPE;
+              ch.dir = restSeat.facingDir;
+              restInChair(ch);
+              ch.wanderCount = 0;
+              ch.wanderLimit = randomInt(
+                WANDER_MOVES_BEFORE_REST_MIN,
+                WANDER_MOVES_BEFORE_REST_MAX,
+              );
+              ch.frame = 0;
+              ch.frameTimer = 0;
+              break;
+            }
+            ch.restSeatId = null;
+          }
           // Check if arrived at assigned seat — sit down for a rest before wandering again
           if (ch.seatId) {
             const seat = seats.get(ch.seatId);
@@ -284,7 +382,10 @@ export function updateCharacter(
 
       stepAlongPath(ch, dt);
 
-      // If became active while wandering, repath to seat
+      // If became active while wandering or walking to a sofa, release rest seat and repath to workstation
+      if (ch.isActive) {
+        ch.restSeatId = null;
+      }
       if (ch.isActive && ch.seatId) {
         const seat = seats.get(ch.seatId);
         if (seat) {
@@ -550,6 +651,10 @@ export function getCharacterSprite(ch: Character, sprites: CharacterSprites): Sp
       // Resting in its chair (a turn over, or back from wandering). Helpers have no
       // chair: they stand once idle, and keep typing through the gaps between tools.
       if (!ch.isActive && !ch.isSubagent) return sprites.seated[ch.dir];
+      // Keyboard smash overrides reading pose with frantic typing frames;
+      // brief post-smash pause sits motionless catching breath.
+      if (ch.mood.smashTimer > 0) return sprites.typing[ch.dir][ch.frame % 2];
+      if (ch.mood.smashBreathTimer > 0 && !ch.isSubagent) return sprites.seated[ch.dir];
       if (isReadingTool(ch.currentTool)) {
         return sprites.reading[ch.dir][ch.frame % 2];
       }

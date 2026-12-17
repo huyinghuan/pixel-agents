@@ -49,10 +49,19 @@ export class CodexObserver {
     } else if (event.cwd !== agent.cwd || event.hook_event_name === 'UserPromptSubmit') {
       const location = this.locate(event.cwd);
       if (!location) {
-        this.remove(agent.id);
-        return;
+        // Only drop an existing session when a new session/turn explicitly moved
+        // outside tracked workspaces; a single tool call using a temp workdir
+        // (e.g. /tmp or a helper folder) should not kill an active agent.
+        if (
+          event.hook_event_name === 'UserPromptSubmit' ||
+          event.hook_event_name === 'SessionStart'
+        ) {
+          this.remove(agent.id);
+          return;
+        }
+      } else {
+        updateObservedCheckout(this.store, agent, event.cwd, location);
       }
-      updateObservedCheckout(this.store, agent, event.cwd, location);
     }
     const id = agent.id;
     agent.lastDataAt = Date.now();

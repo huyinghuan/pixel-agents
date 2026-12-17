@@ -14,37 +14,10 @@ import {
   DEFAULT_AGENT_LABEL,
 } from '../../../../core/src/agentLabelSetting.js';
 import { Checkbox } from '../../components/ui/Checkbox.js';
+import { uiText, useLocale } from '../../i18n.js';
 import { ActionRow, ChoiceRow, SettingRow, SubRows, SwitchRow } from '../rows.js';
 import { changeAgentLabel, useSettings } from '../useSettings.js';
 import { AgentLabelPreview } from './AgentLabelPreview.js';
-
-/** The line the statuses' switches sit under, each a case of it. */
-const STATUS_ROWS_TITLE = 'Show agent labels when:';
-
-/** Each status's switch, named as a case of `STATUS_ROWS_TITLE` (done is
- *  also an agent that has not had a turn yet). */
-const STATUS_ROWS: Record<AgentLabelStatus, string> = {
-  active: 'Agent Is Working',
-  permissionRequest: 'Waiting for Permission',
-  waitingForInput: 'Waiting for Input',
-  done: 'Turn Is Done',
-};
-
-/** Each part's checkbox label, in `AGENT_LABEL_PARTS` order. */
-const PART_LABELS: Record<AgentLabelPart, string> = {
-  dot: 'Status Dot',
-  name: 'Name',
-  teamRole: 'Team Role',
-  activity: 'Activity',
-  directory: 'Directory',
-  branch: 'Branch',
-  gauge: 'Context Gauge',
-};
-
-const SIZE_OPTIONS = AGENT_LABEL_SIZES.map((size) => ({
-  value: size,
-  label: { small: 'Small', normal: 'Normal', large: 'Large' }[size],
-}));
 
 const OPACITY_OPTIONS = AGENT_LABEL_OPACITIES.map((opacity) => ({
   value: opacity,
@@ -65,7 +38,13 @@ function toggled<T>(order: readonly T[], values: readonly T[], value: T, on: boo
  */
 export function AgentLabelsPage() {
   const setting = useSettings().agentLabel;
+  const locale = useLocale();
+  const t = uiText(locale).settings.labels;
   const { statuses } = setting.resting;
+  const sizeOptions = AGENT_LABEL_SIZES.map((size) => ({
+    value: size,
+    label: t.sizes[size],
+  }));
   const setShown = (status: AgentLabelStatus, on: boolean) =>
     changeAgentLabel({
       ...setting,
@@ -77,58 +56,56 @@ export function AgentLabelsPage() {
   return (
     <>
       <AgentLabelPreview setting={setting} />
-      <SubRows title={STATUS_ROWS_TITLE}>
+      <SubRows title={t.showWhenTitle}>
         {AGENT_LABEL_STATUSES.map((status) => (
           <SwitchRow
             key={status}
-            name={STATUS_ROWS[status]}
+            name={t.statuses[status]}
             checked={statuses.includes(status)}
             onChange={(on) => setShown(status, on)}
           />
         ))}
       </SubRows>
       <SwitchRow
-        name="Show Permission Bubble"
-        description="The “…” speech bubble over an agent that asks for permission."
+        name={t.showPermissionBubble}
+        description={t.showPermissionBubbleDesc}
         checked={setting.permissionBubble}
         onChange={(permissionBubble) => changeAgentLabel({ ...setting, permissionBubble })}
       />
       <PartsRow
-        name="Resting Parts"
-        description={
-          setting.resting.parts.length === 0
-            ? 'None chosen: an agent shows no label at rest.'
-            : 'What a label shows at rest.'
-        }
+        name={t.restingParts}
+        description={setting.resting.parts.length === 0 ? t.restingPartsNone : t.restingPartsDesc}
+        partLabels={t.parts}
         parts={setting.resting.parts}
         onChange={(parts) =>
           changeAgentLabel({ ...setting, resting: { ...setting.resting, parts } })
         }
       />
       <PartsRow
-        name="Hovered Parts"
-        description="What a label shows while its character is hovered or selected."
+        name={t.hoveredParts}
+        description={t.hoveredPartsDesc}
+        partLabels={t.parts}
         parts={setting.hovered.parts}
         onChange={(parts) => changeAgentLabel({ ...setting, hovered: { parts } })}
       />
       <ChoiceRow<AgentLabelSize>
-        name="Label Size"
-        description="The size of every label's text, sub-agents' included."
+        name={t.labelSize}
+        description={t.labelSizeDesc}
         value={setting.size}
-        options={SIZE_OPTIONS}
+        options={sizeOptions}
         onChange={(size) => changeAgentLabel({ ...setting, size })}
       />
       <ChoiceRow<AgentLabelOpacity>
-        name="Resting Opacity"
-        description="How faint a label is at rest."
+        name={t.restingOpacity}
+        description={t.restingOpacityDesc}
         value={setting.restingOpacity}
         options={OPACITY_OPTIONS}
         onChange={(restingOpacity) => changeAgentLabel({ ...setting, restingOpacity })}
       />
       <ActionRow
-        name="Reset Agent Labels"
-        description="Back to the defaults: no label at rest, every part, normal size, 75%, the permission bubble on."
-        action="Reset"
+        name={t.resetLabels}
+        description={t.resetLabelsDesc}
+        action={t.resetAction}
         onAction={() => changeAgentLabel(DEFAULT_AGENT_LABEL)}
       />
     </>
@@ -139,11 +116,13 @@ export function AgentLabelsPage() {
 function PartsRow({
   name,
   description,
+  partLabels,
   parts,
   onChange,
 }: {
   name: string;
   description: string;
+  partLabels: Record<AgentLabelPart, string>;
   parts: readonly AgentLabelPart[];
   onChange: (parts: AgentLabelPart[]) => void;
 }) {
@@ -164,7 +143,7 @@ function PartsRow({
             <Checkbox
               key={part}
               variant="inline"
-              label={PART_LABELS[part]}
+              label={partLabels[part]}
               checked={parts.includes(part)}
               onChange={() =>
                 onChange(toggled(AGENT_LABEL_PARTS, parts, part, !parts.includes(part)))

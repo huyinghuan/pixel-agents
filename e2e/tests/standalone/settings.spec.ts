@@ -152,16 +152,18 @@ test.describe('Standalone / Settings window', () => {
     const soundPage = await openSettingsCategory(window, 'sound');
     expect(await rowNames(soundPage)).toEqual([
       'Music Player',
+      'Character Mood Sounds',
       'Sound Notifications',
       'Chime Volume',
       ...SOUND_MOMENTS,
     ]);
-    // The rows Sound Notifications brings are set in under it; the two
+    // The rows Sound Notifications brings are set in under it; the top-level
     // switches stand at the page's edge.
     const leftOf = (name: string) =>
       settingsRow(soundPage, name).evaluate((row) => row.getBoundingClientRect().left);
     const edge = await leftOf('Sound Notifications');
     expect(await leftOf('Music Player')).toBe(edge);
+    expect(await leftOf('Character Mood Sounds')).toBe(edge);
     for (const name of ['Chime Volume', ...SOUND_MOMENTS]) {
       expect(await leftOf(name)).toBeGreaterThan(edge);
     }
@@ -173,6 +175,8 @@ test.describe('Standalone / Settings window', () => {
       'Display Headless as Ghosts',
       'Show Start Directory',
       'Show Areas',
+      'Character Moods',
+      'Language',
     ]);
     // A description is visible text under its name, not a hover title.
     await expect(settingsRow(general, 'Watch All Sessions')).toContainText(

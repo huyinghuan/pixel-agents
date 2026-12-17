@@ -17,6 +17,7 @@ import { IntroDialog } from './components/IntroDialog.js';
 import { LoadingScene } from './components/LoadingScene.js';
 import { MigrationNotice } from './components/MigrationNotice.js';
 import { NewWorktreeModal } from './components/NewWorktreeModal.js';
+import { ReadOnlyPreferences } from './components/ReadOnlyPreferences.js';
 import { TerminalDrawer } from './components/TerminalDrawer.js';
 import { TerminalHideRibbon } from './components/TerminalHideRibbon.js';
 import { VersionIndicator } from './components/VersionIndicator.js';
@@ -47,6 +48,7 @@ import { useKeyboardViewport } from './hooks/useKeyboardViewport.js';
 import { useLaunchActions } from './hooks/useLaunchActions.js';
 import { popClass, usePresence } from './hooks/usePresence.js';
 import { useTerminalDrawer } from './hooks/useTerminalDrawer.js';
+import { uiText, useLocale } from './i18n.js';
 import { MessageDialogs } from './messages/MessageDialogs.js';
 import { MobileMenu, MobileMenuButton } from './mobile/MobileMenu.js';
 import { MobileShell } from './mobile/MobileShell.js';
@@ -114,6 +116,9 @@ function getOfficeState(): OfficeState {
 }
 
 function App() {
+  const locale = useLocale();
+  const text = uiText(locale);
+
   // Browser runtime (dev or static dist): dispatch mock messages after the
   // useExtensionMessages listener has been registered.
   useEffect(() => {
@@ -871,7 +876,7 @@ function App() {
 
       {officeReadOnly && (
         <div className="absolute mobile-safe-top left-1/2 -translate-x-1/2 z-10 text-sm text-text-muted pointer-events-none select-none whitespace-nowrap">
-          View only
+          {text.viewOnly}
         </div>
       )}
 
@@ -905,8 +910,12 @@ function App() {
         <MobileMenuButton active={menu.open} onClick={menu.show} />
       )}
 
+      {/* Read-only offices keep browser-local preferences (Music Player visibility,
+          Character Moods and Mood Sounds) reachable without exposing server settings. */}
+      {officeReadOnly && !isDebugMode && !introShowing && <ReadOnlyPreferences mobile={isMobile} />}
+
       {/* The office radio: bottom-right, centred on a phone (the version label sits above it). */}
-      {!isDebugMode && <MusicPlayer mobile={isMobile} />}
+      {!isDebugMode && <MusicPlayer mobile={isMobile} readOnly={officeReadOnly} />}
 
       <VersionIndicator
         currentVersion={extensionVersion}

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,6 +51,17 @@ describe('observing Codex and OpenCode worktrees', () => {
     const forged = tempDir();
     writeFile(forged, '.git', 'gitdir: ' + gitIn(worktree, 'rev-parse', '--absolute-git-dir'));
     expect(observedLocation(forged, tracked, false)).toBeUndefined();
+
+    // Multi-repo worktree container directory (e.g. ~/.codex/worktrees/parallel holding
+    // linked worktrees of repos inside a tracked workspace) is attributed to the workspace.
+    const container = join(tempDir(), 'parallel');
+    const nestedWt = join(container, 'api');
+    gitIn(repo, 'worktree', 'add', '--quiet', '-b', 'codex/multi-repo', nestedWt);
+    expect(observedLocation(container, tracked, false)).toEqual({
+      directoryName: basename(workspace),
+      worktree: { branch: 'codex/multi-repo', path: container, name: 'parallel' },
+    });
+    expect(observedLocation(container, [{ path: main }], false)).toBeUndefined();
   });
 
   it('updates the same character as a Codex session moves between its linked checkouts', () => {

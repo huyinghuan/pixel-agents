@@ -12,6 +12,7 @@ import {
   MUSIC_VISUALIZER_HEIGHT_PX,
 } from '../constants.js';
 import { useDismiss } from '../hooks/useDismiss.js';
+import { localizeRadioMood, uiText, useLocale } from '../i18n.js';
 import { findTouch } from '../touch/touchPrimitives.js';
 import { MOODS } from './moods.js';
 import { officeRadio } from './musicEngine.js';
@@ -140,7 +141,9 @@ const FRAME = {
  * a finger up from the hint and back down, and a tap elsewhere tucks it away.
  * Never plays on its own — browsers only start audio from a click.
  */
-export function MusicPlayer({ mobile }: { mobile: boolean }) {
+export function MusicPlayer({ mobile, readOnly = false }: { mobile: boolean; readOnly?: boolean }) {
+  const locale = useLocale();
+  const radioText = uiText(locale).radio;
   const radio = useOfficeRadio();
   const [open, setOpen] = useState(false);
   // Phone only: whether the player is out (it starts tucked away each load).
@@ -182,7 +185,7 @@ export function MusicPlayer({ mobile }: { mobile: boolean }) {
     <>
       {open && (
         <div className="self-stretch pointer-events-auto">
-          <RadioSettingsPanel mood={radio.mood} code={songCode(song)} />
+          <RadioSettingsPanel mood={radio.mood} code={songCode(song)} readOnly={readOnly} />
         </div>
       )}
 
@@ -196,8 +199,8 @@ export function MusicPlayer({ mobile }: { mobile: boolean }) {
           variant={radio.playing ? 'active' : 'default'}
           className="w-32! h-32! shrink-0"
           onClick={() => void officeRadio.toggle()}
-          aria-label={radio.playing ? 'Pause music' : 'Play music'}
-          title={radio.playing ? 'Pause music' : 'Play music'}
+          aria-label={radio.playing ? radioText.pauseMusic : radioText.playMusic}
+          title={radio.playing ? radioText.pauseMusic : radioText.playMusic}
         >
           <PixelIcon name={radio.playing ? 'pause' : 'next'} />
         </Button>
@@ -205,8 +208,8 @@ export function MusicPlayer({ mobile }: { mobile: boolean }) {
           size="icon_lg"
           className="w-32! h-32! shrink-0"
           onClick={() => officeRadio.skip()}
-          aria-label="Next tune"
-          title="Next tune"
+          aria-label={radioText.nextTune}
+          title={radioText.nextTune}
         >
           <PixelIcon name="skip" />
         </Button>
@@ -216,7 +219,8 @@ export function MusicPlayer({ mobile }: { mobile: boolean }) {
               {song.name}
             </span>
             <span className="text-2xs text-text-muted truncate">
-              {MOODS[song.moodKey].label} · {keyLabel(song)}
+              {localizeRadioMood(song.moodKey, MOODS[song.moodKey].label, locale)} ·{' '}
+              {keyLabel(song)}
             </span>
           </div>
         )}
@@ -278,7 +282,7 @@ export function MusicPlayer({ mobile }: { mobile: boolean }) {
         <span className="flex rotate-180">
           <PixelIcon name="down" scale={1} />
         </span>
-        <span className="whitespace-nowrap leading-none">Swipe up for music</span>
+        <span className="whitespace-nowrap leading-none">{radioText.swipeUpHint}</span>
       </button>
       <div
         ref={rootRef}

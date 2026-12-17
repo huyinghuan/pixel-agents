@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button.js';
 import { PixelIcon } from '../../components/ui/PixelIcon.js';
 import { FURNITURE_LABEL_GAP_PX, FURNITURE_LABEL_Z_INDEX } from '../../constants.js';
 import { useFrameTick } from '../../hooks/useFrameTick.js';
+import { localizeFurnitureText, uiText, useLocale } from '../../i18n.js';
 import type { OfficeState } from '../engine/officeState.js';
 import { overlayProjection } from '../projection.js';
 
@@ -43,6 +44,9 @@ export function FurnitureLabel({
   alwaysShow,
   onCloseShell,
 }: FurnitureLabelProps) {
+  const locale = useLocale();
+  const closeShellLabel = uiText(locale).closeShell;
+  const lineLeading = locale === 'zh-CN' ? 'leading-tight' : 'leading-none';
   const { pieces } = officeState;
   const hoveredUid = useSyncExternalStore(pieces.subscribeHover, () => pieces.hoveredUid);
   // Every frame while a label may show: the in-use pieces reach the office outside
@@ -112,16 +116,16 @@ export function FurnitureLabel({
                 {line !== null ? (
                   <span
                     data-testid="furniture-label-line"
-                    className="text-2xs leading-none overflow-hidden text-ellipsis block"
+                    className={`text-2xs ${lineLeading} overflow-hidden text-ellipsis block`}
                   >
-                    {line}
+                    {localizeFurnitureText(line, locale)}
                   </span>
                 ) : (
                   <span
                     data-testid="furniture-label-name"
-                    className="text-2xs leading-none overflow-hidden text-ellipsis block"
+                    className={`text-2xs ${lineLeading} overflow-hidden text-ellipsis block`}
                   >
-                    {name}
+                    {localizeFurnitureText(name, locale)}
                   </span>
                 )}
               </div>
@@ -134,7 +138,7 @@ export function FurnitureLabel({
                     e.stopPropagation();
                     onCloseShell?.(shell.id);
                   }}
-                  title="Close shell"
+                  title={closeShellLabel}
                   className="ml-2 shrink-0"
                 >
                   <PixelIcon name="close" className="translate-y-3" />

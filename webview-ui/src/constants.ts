@@ -24,6 +24,16 @@ export const WANDER_MOVES_BEFORE_REST_MIN = 3;
 export const WANDER_MOVES_BEFORE_REST_MAX = 6;
 export const SEAT_REST_MIN_SEC = 120.0;
 export const SEAT_REST_MAX_SEC = 240.0;
+/** Brief pause after standing up before heading to a lounge sofa (s). */
+export const LOUNGE_PAUSE_MIN_SEC = 1.5;
+export const LOUNGE_PAUSE_MAX_SEC = 4.0;
+/** Rest duration at the desk on initial reload before idle agents stroll to a sofa (s). */
+export const LOUNGE_INITIAL_DESK_REST_MIN_SEC = 6.0;
+export const LOUNGE_INITIAL_DESK_REST_MAX_SEC = 15.0;
+/** Chance an idle agent heads straight to a lounge sofa on its first decision. */
+export const LOUNGE_DIRECT_CHANCE = 0.85;
+/** Max random wanders before an idle agent seeks a free lounge sofa. */
+export const LOUNGE_MAX_WANDER_BEFORE_SEAT = 1;
 /** A helper (sub-agent) stays within this many tiles of its lead, any direction. */
 export const HELPER_FOLLOW_RADIUS_TILES = 2;
 /** A helper between two tool calls keeps sitting; it stands only after waiting this long. */
@@ -1019,3 +1029,101 @@ export const MESSAGE_DIALOG_HOVER_GRACE_MS = 1000;
 export const MESSAGE_DIALOG_MAX_SHOWN = 3;
 /** A Message's words type out in at most this long, however many there are. */
 export const MESSAGE_DIALOG_TYPE_MAX_MS = 1200;
+
+// ── Character Moods & Easter Eggs ───────────────────────────
+/** localStorage key for UI display language (`en` | `zh-CN`, per browser). */
+export const LOCALE_STORAGE_KEY = 'pixel-agents.locale';
+/** localStorage key for character mood & sound toggles (per browser). */
+export const MOOD_STORAGE_KEY = 'pixel-agents.moods';
+/** Continuous active work time before entering the frustrated/annoyed stage (s). */
+export const MOOD_ANNOYED_SEC = 120;
+/** Continuous active work time before entering the exhausted stage (s). */
+export const MOOD_EXHAUSTED_SEC = 300;
+/** Continuous active work time before keyboard smash can trigger (s). */
+export const MOOD_SMASH_THRESHOLD_SEC = 480;
+/** How fast work strain decays per second of rest (s per rest-sec). */
+export const MOOD_STRAIN_DECAY_RATE = 0.35;
+/** Upper bound on accumulated strain so decay after a long shift stays reasonable (s). */
+export const MOOD_STRAIN_MAX_SEC = 720;
+/** How long a keyboard smash burst plays (s). */
+export const MOOD_SMASH_DURATION_SEC = 1.6;
+/** Brief panting pause at the desk right after smashing the keyboard (s). */
+export const MOOD_SMASH_BREATH_SEC = 1.2;
+/** Min/max cooldown between automatic keyboard smashes (s). */
+export const MOOD_SMASH_COOLDOWN_MIN_SEC = 90;
+export const MOOD_SMASH_COOLDOWN_MAX_SEC = 150;
+/** Typing animation frame duration while smashing the keyboard (s). */
+export const MOOD_SMASH_FRAME_DURATION_SEC = 0.07;
+/** Typing frame duration multiplier while frustrated (faster typing). */
+export const MOOD_ANNOYED_TYPE_FACTOR = 0.65;
+/** Typing frame duration multiplier while exhausted (slower typing). */
+export const MOOD_EXHAUSTED_TYPE_FACTOR = 1.65;
+/** Extra eye-shut linger for exhausted or dozing characters (s). */
+export const MOOD_TIRED_BLINK_EXTRA_SEC = 0.22;
+/** Idle rest duration before a resting character starts dozing off with Zzz (s). */
+export const MOOD_NAP_IDLE_SEC = 45;
+/** Wait duration (permission or waiting for input) before dozing off (s). */
+export const MOOD_NAP_WAIT_SEC = 60;
+/** Context window share at or above which a character's head steams. */
+export const MOOD_OVERHEAT_SHARE = 0.8;
+/** High overheat threshold with denser steam puffs. */
+export const MOOD_OVERHEAT_CRITICAL_SHARE = 0.9;
+/** Seconds between steam puffs at normal / critical overheat. */
+export const MOOD_STEAM_INTERVAL_SEC = 0.65;
+export const MOOD_STEAM_CRITICAL_INTERVAL_SEC = 0.36;
+/** Min seconds between overheat steam sound cues per character (s). */
+export const MOOD_STEAM_SOUND_COOLDOWN_SEC = 45;
+/** Ambient emote cycle intervals (s). */
+export const MOOD_ANNOYED_EMOTE_MIN_SEC = 18;
+export const MOOD_ANNOYED_EMOTE_MAX_SEC = 32;
+export const MOOD_EXHAUSTED_EMOTE_MIN_SEC = 20;
+export const MOOD_EXHAUSTED_EMOTE_MAX_SEC = 35;
+export const MOOD_NAP_EMOTE_MIN_SEC = 12;
+export const MOOD_NAP_EMOTE_MAX_SEC = 20;
+/** Duration each floating mood emote stays visible (s). */
+export const MOOD_EMOTE_DURATION_SEC = 2.4;
+export const MOOD_EMOTE_TIRED_DURATION_SEC = 2.8;
+export const MOOD_EMOTE_RELIEF_DURATION_SEC = 2.6;
+export const MOOD_EMOTE_POKE_DURATION_SEC = 1.6;
+/** Fade-out tail for floating mood emotes (s). */
+export const MOOD_EMOTE_FADE_SEC = 0.4;
+/** Poke animation jump duration and cooldown (s). */
+export const MOOD_POKE_JUMP_SEC = 0.28;
+export const MOOD_POKE_COOLDOWN_SEC = 0.85;
+/** Rapid pokes on an active character within this window trigger an instant keyboard smash! */
+export const MOOD_POKE_RAGE_WINDOW_SEC = 4.0;
+export const MOOD_POKE_RAGE_COUNT = 3;
+/** Max active particles per character (safety cap). */
+export const MOOD_MAX_PARTICLES = 24;
+/** Mood sound effect base volume (at default sound volume 50) and per-kind dedupe cooldown. */
+export const MOOD_SOUND_BASE_VOLUME = 0.09;
+export const MOOD_SOUND_COOLDOWN_MS = 280;
+/** Mood particle colors (centralized per no-inline-colors rule). */
+export const MOOD_PARTICLE_COLORS = {
+  steamLight: '#E8EEF5',
+  steamWarm: '#FFD8CC',
+  sparkHot: '#FF5544',
+  sparkGold: '#FFD447',
+  sparkWhite: '#FFF6CC',
+  keycapLight: '#DCE2EC',
+  keycapDark: '#6C758D',
+  sweat: '#6EC8FF',
+  sweatHighlight: '#E6F7FF',
+  starGold: '#FFE066',
+  starGreen: '#89D185',
+  zzzLight: '#B8D8FF',
+  zzzShadow: '#4A6FA5',
+} as const;
+/** Mood label tag colors on hovered agent labels (CSS variables / centralized literals). */
+export const MOOD_LABEL_COLORS = {
+  smash: '#FF5A5F',
+  anger: '#FF8D14',
+  tired: '#9AB4FF',
+  steam: '#FFAA44',
+  nap: '#8EAAD8',
+  relief: '#89D185',
+} as const;
+/** Canvas offsets (sprite pixels) for the comic-style mood badge near the character's head. */
+export const MOOD_BADGE_OFFSET_X = 6;
+export const MOOD_BADGE_OFFSET_Y = 23;
+export const MOOD_SMASH_BADGE_OFFSET_Y = 26;

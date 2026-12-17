@@ -245,6 +245,7 @@ export function OfficeCanvas({
           showAreas,
           activeAreaLabel,
           buildout: officeState.buildout.render(),
+          seatWorkstations: officeState.seatWorkstations,
         });
         offsetRef.current = { x: offsetX, y: offsetY };
 
@@ -758,8 +759,9 @@ export function OfficeCanvas({
 
       const hitId = officeState.getCharacterAt(pos.worldX, pos.worldY);
       if (hitId !== null) {
-        // Dismiss any active bubble on click
+        // Dismiss any active bubble on click and play a playful poke reaction
         officeState.dismissBubble(hitId);
+        officeState.pokeCharacter(hitId);
         // Two-step (mobile): first tap selects + follows so the status label
         // shows; only a repeat tap on the same character opens its terminal.
         // Deselection is tapping empty floor, as ever.

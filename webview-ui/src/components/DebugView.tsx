@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { localizeActivity, uiText, useLocale } from '../i18n.js';
 import type { OfficeState } from '../office/engine/officeState.js';
 import type { ToolActivity } from '../office/types.js';
 import { transport } from '../transport/index.js';
@@ -42,12 +43,13 @@ function ToolDot({ tool }: { tool: ToolActivity }) {
 }
 
 function ToolLine({ tool }: { tool: ToolActivity }) {
+  const locale = useLocale();
   return (
     <span
       className={`text-base flex items-center gap-5 ${tool.done ? 'opacity-50' : 'opacity-80'}`}
     >
       <ToolDot tool={tool} />
-      {tool.permissionWait && !tool.done ? 'Needs approval' : tool.status}
+      {localizeActivity(tool.permissionWait && !tool.done ? 'Needs approval' : tool.status, locale)}
     </span>
   );
 }
@@ -70,6 +72,8 @@ export function DebugView({
   officeState,
   onSelectAgent,
 }: DebugViewProps) {
+  const locale = useLocale();
+  const text = uiText(locale);
   const [diagnostics, setDiagnostics] = useState<Record<number, AgentDiagnostics>>({});
 
   // Request diagnostics from extension periodically
@@ -124,7 +128,7 @@ export function DebugView({
               transport.send({ type: 'closeAgent', id });
             }}
             className={`opacity-70 ${isSelected ? 'text-white' : ''}`}
-            title="Close agent"
+            title={text.closeAgent}
           >
             <PixelIcon name="close" />
           </Button>
@@ -148,7 +152,7 @@ export function DebugView({
               officeState.characters.get(id)?.waitingAwaitingInput && (
                 <span className="text-base opacity-85 flex items-center gap-5">
                   <span className="w-6 h-6 rounded-full inline-block shrink-0 bg-status-permission" />
-                  Waiting for input
+                  {localizeActivity('Waiting for input', locale)}
                 </span>
               )}
           </div>

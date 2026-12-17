@@ -17,6 +17,11 @@ import {
   FURNITURE_HOVER_OUTLINE_ALPHA,
   HEADLESS_CHARACTER_ALPHA,
   HOVERED_OUTLINE_ALPHA,
+  MOOD_BADGE_OFFSET_X,
+  MOOD_BADGE_OFFSET_Y,
+  MOOD_EMOTE_FADE_SEC,
+  MOOD_PARTICLE_COLORS,
+  MOOD_SMASH_BADGE_OFFSET_Y,
   OUTLINE_Z_SORT_OFFSET,
   SEAT_AVAILABLE_COLOR,
   SEAT_BUSY_COLOR,
@@ -26,12 +31,14 @@ import {
 } from '../../constants.js';
 import { officeSettings } from '../../settings/settingsStore.js';
 import { getColorizedFloorSprite, hasFloorSprites, WALL_COLOR } from '../floorTiles.js';
+import { moodSettings } from '../moodSettings.js';
 import { mapOffset } from '../projection.js';
 import {
   getCarpetJunctionSprite,
   getCarpetPaletteKey,
   hasCarpetSprites,
 } from '../sprites/carpetTiles.js';
+import { getMoodEmoteSprite } from '../sprites/moodSprites.js';
 import { getPetSprites } from '../sprites/petSpriteData.js';
 import { getCachedSprite, getOutlineSprite } from '../sprites/spriteCache.js';
 import { BUBBLE_HEART_SPRITE, getCharacterSprites } from '../sprites/spriteData.js';
@@ -40,6 +47,7 @@ import type {
   CarpetTile,
   Character,
   FurnitureInstance,
+  MoodParticle,
   OfficeLayout,
   Pet,
   Seat,
@@ -50,6 +58,11 @@ import { getWallInstances, hasWallSprites, wallColorToHex } from '../wallTiles.j
 import type { BuildoutRender } from './buildout.js';
 import type { DissolvingSprite } from './buildoutRender.js';
 import { buildoutSceneDissolves, renderFloorDissolves } from './buildoutRender.js';
+import {
+  characterMoodOffset,
+  moodBadgeWorldPos,
+  shakingFurnitureOffsets,
+} from './characterMood.js';
 import { getCharacterSprite } from './characters.js';
 import type { EditorRenderState } from './editorOverlay.js';
 import { renderEditorOverlay } from './editorOverlay.js';
@@ -57,6 +70,15 @@ import { renderMatrixEffect, renderMatrixSprite } from './matrixEffect.js';
 import { getPetSpriteData } from './petEntity.js';
 
 export type { EditorRenderState } from './editorOverlay.js';
+
+const reducedMotionQuery =
+  typeof window !== 'undefined'
+    ? (window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null)
+    : null;
+let reducedMotionActive = reducedMotionQuery?.matches ?? false;
+reducedMotionQuery?.addEventListener?.('change', (e) => {
+  reducedMotionActive = e.matches;
+});
 
 // ── Render functions ────────────────────────────────────────────
 
@@ -321,6 +343,9 @@ export function renderScene(
   selection: Pick<SelectionRenderState, 'selectedAgentId' | 'hoveredAgentId' | 'hoveredPieceUid'>,
   pets: Pet[] = [],
   dissolving: DissolvingSprite[] = [],
+  furnitureShakes?: ReadonlyMap<string, { dx: number; dy: number }>,
+  moodsEnabled = moodSettings().enabled,
+  reducedMotion = reducedMotionActive,
 ): void {
   const { selectedAgentId, hoveredAgentId } = selection;
   const hoveredPieceUid = selection.hoveredPieceUid ?? null;
@@ -341,8 +366,9 @@ export function renderScene(
   // Furniture
   for (const f of furniture) {
     const cached = getCachedSprite(f.sprite, zoom);
-    const fx = offsetX + f.x * zoom;
-    const fy = offsetY + f.y * zoom;
+    const shake = f.uid ? furnitureShakes?.get(f.uid) : undefined;
+    const fx = offsetX + (f.x + (shake?.dx ?? 0)) * zoom;
+    const fy = offsetY + (f.y + (shake?.dy ?? 0)) * zoom;
     // A hovered piece: a character's selection outline, faint, sorted just before it.
     if (hoveredPieceUid !== null && f.uid === hoveredPieceUid) {
       const outline = getCachedSprite(getOutlineSprite(f.sprite), zoom);
@@ -393,9 +419,10 @@ export function renderScene(
     const cached = getCachedSprite(spriteData, zoom);
     // Sitting offset: shift character down when seated so they visually sit in the chair
     const sittingOffset = ch.state === CharacterState.TYPE ? CHARACTER_SITTING_OFFSET_PX : 0;
+    const moodOff = characterMoodOffset(ch, moodsEnabled, reducedMotion);
     // Anchor at bottom-center of character — round to integer device pixels
-    const drawX = Math.round(offsetX + ch.x * zoom - cached.width / 2);
-    const drawY = Math.round(offsetY + (ch.y + sittingOffset) * zoom - cached.height);
+    const drawX = Math.round(offsetX + (ch.x + moodOff.dx) * zoom - cached.width / 2);
+    const drawY = Math.round(offsetY + (ch.y + sittingOffset + moodOff.dy) * zoom - cached.height);
 
     // Sort characters by bottom of their tile (not center) so they render
     // in front of same-row furniture (e.g. chairs) but behind furniture
@@ -537,6 +564,106 @@ function renderSeatIndicators(
 // canvas content can never out-paint the DOM overlay. Pet heart bubbles stay
 // here: pets have no overlay labels to collide with.
 
+function drawMoodParticle(
+  ctx: CanvasRenderingContext2D,
+  p: MoodParticle,
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+): void {
+  const fadeTail = Math.min(0.35, p.maxLife);
+  const alpha = p.life < fadeTail ? Math.max(0, p.life / fadeTail) : 1;
+  const px = Math.round(offsetX + p.x * zoom);
+  const py = Math.round(offsetY + p.y * zoom);
+
+  ctx.save();
+  if (p.kind === 'steam') {
+    ctx.globalAlpha = alpha * 0.72;
+    const sz = p.size * zoom;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(px, py, sz, sz);
+  } else if (p.kind === 'zzz') {
+    // Crisp 3x4 pixel mini 'z' glyph with 1px shadow
+    ctx.globalAlpha = alpha * 0.9;
+    const zPixels: ReadonlyArray<readonly [number, number]> = [
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [1, 1],
+      [0, 2],
+      [0, 3],
+      [1, 3],
+      [2, 3],
+    ];
+    ctx.fillStyle = MOOD_PARTICLE_COLORS.zzzShadow;
+    for (const [gx, gy] of zPixels) {
+      ctx.fillRect(px + (gx + 1) * zoom, py + (gy + 1) * zoom, zoom, zoom);
+    }
+    ctx.fillStyle = p.color;
+    for (const [gx, gy] of zPixels) {
+      ctx.fillRect(px + gx * zoom, py + gy * zoom, zoom, zoom);
+    }
+  } else if (p.kind === 'star') {
+    // Tiny 3x3 cross sparkle
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(px, py - zoom, zoom, zoom * 3);
+    ctx.fillRect(px - zoom, py, zoom * 3, zoom);
+  } else if (p.kind === 'keycap') {
+    ctx.globalAlpha = alpha;
+    const sz = p.size * zoom;
+    ctx.fillStyle = MOOD_PARTICLE_COLORS.keycapDark;
+    ctx.fillRect(px, py + zoom, sz, sz);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(px, py, sz, sz);
+  } else {
+    ctx.globalAlpha = alpha;
+    const sz = p.size * zoom;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(px, py, sz, sz);
+  }
+  ctx.restore();
+}
+
+function renderCharacterMoods(
+  ctx: CanvasRenderingContext2D,
+  characters: Character[],
+  offsetX: number,
+  offsetY: number,
+  zoom: number,
+  moodsEnabled: boolean,
+): void {
+  if (!moodsEnabled) return;
+  for (const ch of characters) {
+    if (ch.isGreeter || ch.spawnHeld || ch.matrixEffect !== null) continue;
+    for (const p of ch.mood.particles) {
+      drawMoodParticle(ctx, p, offsetX, offsetY, zoom);
+    }
+    const emote = ch.mood.emote;
+    if (!emote) continue;
+    const sprite = getMoodEmoteSprite(emote);
+    const cached = getCachedSprite(sprite, zoom);
+    const pos = moodBadgeWorldPos(
+      ch,
+      sprite[0].length,
+      sprite.length,
+      MOOD_BADGE_OFFSET_X,
+      MOOD_BADGE_OFFSET_Y,
+      MOOD_SMASH_BADGE_OFFSET_Y,
+    );
+    const alpha =
+      ch.mood.emoteTimer < MOOD_EMOTE_FADE_SEC
+        ? Math.max(0, ch.mood.emoteTimer / MOOD_EMOTE_FADE_SEC)
+        : 1;
+    const drawX = Math.round(offsetX + pos.x * zoom);
+    const drawY = Math.round(offsetY + pos.y * zoom);
+    ctx.save();
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    ctx.drawImage(cached, drawX, drawY);
+    ctx.restore();
+  }
+}
+
 function renderPetBubbles(
   ctx: CanvasRenderingContext2D,
   pets: Pet[],
@@ -602,6 +729,8 @@ export interface FrameInput {
   activeAreaLabel?: string | null;
   /** The Buildout playing, if any (its dissolving removals). */
   buildout?: BuildoutRender | null;
+  /** Seat uid → paired workstation uid (so smashing a keyboard shakes its PC & desk). */
+  seatWorkstations?: ReadonlyMap<string, string>;
 }
 
 export function renderFrame(
@@ -610,7 +739,7 @@ export function renderFrame(
 ): { offsetX: number; offsetY: number } {
   const { canvasWidth, canvasHeight, zoom, panX, panY, layout, tileMap, furniture, characters } =
     frame;
-  const { selection, editor, showAreas, activeAreaLabel, pets, buildout } = frame;
+  const { selection, editor, showAreas, activeAreaLabel, pets, buildout, seatWorkstations } = frame;
   const { tileColors, carpetTiles, areas, areaTiles } = layout;
   const layoutCols = layout.cols;
   // Clear
@@ -660,6 +789,18 @@ export function renderFrame(
   const allFurniture = wallInstances.length > 0 ? [...wallInstances, ...furniture] : furniture;
 
   // Draw walls + furniture + characters (z-sorted)
+  const moodsOn = moodSettings().enabled;
+  const furnitureShakes =
+    moodsOn && selection && seatWorkstations
+      ? shakingFurnitureOffsets(
+          characters,
+          selection.seats,
+          seatWorkstations,
+          layout.furniture,
+          moodsOn,
+          reducedMotionActive,
+        )
+      : undefined;
   renderScene(
     ctx,
     allFurniture,
@@ -670,7 +811,13 @@ export function renderFrame(
     selection ?? { selectedAgentId: null, hoveredAgentId: null },
     pets ?? [],
     buildout && buildout.dissolving.length > 0 ? buildoutSceneDissolves(buildout) : [],
+    furnitureShakes,
+    moodsOn,
+    reducedMotionActive,
   );
+
+  // Character mood particles & floating comic emote badges (canvas overlay pass)
+  renderCharacterMoods(ctx, characters, offsetX, offsetY, zoom, moodsOn);
 
   // Character speech bubbles render in ToolOverlay (DOM, above the labels).
   // Pet heart bubbles (canvas overlay pass)

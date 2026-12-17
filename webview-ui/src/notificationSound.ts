@@ -1,4 +1,5 @@
 import { SOUND_VOLUME_DEFAULT, type SoundMoment } from '../../core/src/soundSetting.js';
+import { getSharedAudioContext, unlockAudio } from './audioContext.js';
 import {
   NOTIFICATION_NOTE_1_HZ,
   NOTIFICATION_NOTE_1_START_SEC,
@@ -16,7 +17,7 @@ import {
 import { isE2E } from './runtime.js';
 import { officeSettings } from './settings/settingsStore.js';
 
-let audioCtx: AudioContext | null = null;
+export { unlockAudio };
 
 /** Which chime a moment plays: the done chime for a finished turn and for
  *  waiting on input alike, the permission tap for a permission request. */
@@ -101,16 +102,11 @@ const CHIMES: Record<
 async function playChimeAt(chime: 'done' | 'permission', volume: number): Promise<void> {
   if (volume <= 0) return;
   const scale = volume / SOUND_VOLUME_DEFAULT;
+  const ctx = await getSharedAudioContext();
+  if (!ctx) return;
   try {
-    if (!audioCtx) {
-      audioCtx = new AudioContext();
-    }
-    // Resume suspended context (webviews suspend until user gesture)
-    if (audioCtx.state === 'suspended') {
-      await audioCtx.resume();
-    }
     const c = CHIMES[chime];
-    for (const [hz, start] of c.notes) playNote(audioCtx, hz, start, c.duration, c.volume * scale);
+    for (const [hz, start] of c.notes) playNote(ctx, hz, start, c.duration, c.volume * scale);
   } catch {
     // Audio may not be available
   }
@@ -130,18 +126,4 @@ export function playChime(moment: SoundMoment): void {
 export function previewChime(volume: number): void {
   recordSoundForTests('preview');
   void playChimeAt('done', volume);
-}
-
-/** Call from any user-gesture handler to ensure AudioContext is unlocked */
-export function unlockAudio(): void {
-  try {
-    if (!audioCtx) {
-      audioCtx = new AudioContext();
-    }
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-  } catch {
-    // ignore
-  }
 }

@@ -4,26 +4,16 @@ import { useCallback, useEffect, useId, useRef } from 'react';
 import { SOUND_VOLUME_MAX, type SoundMoment } from '../../../../core/src/soundSetting.js';
 import { PixelText } from '../../components/ui/PixelText.js';
 import { SOUND_VOLUME_SETTLE_MS } from '../../constants.js';
+import { uiText, useLocale } from '../../i18n.js';
 import { officeRadio } from '../../music/musicEngine.js';
 import { useOfficeRadio } from '../../music/useOfficeRadio.js';
 import { previewChime } from '../../notificationSound.js';
+import { setMoodSoundsEnabled, useMoodSettings } from '../../office/moodSettings.js';
 import { SettingRow, SubRows, SwitchRow } from '../rows.js';
 import { changeSound, changeSoundEnabled, showSound, useSettings } from '../useSettings.js';
 
 /** The moments the chime plays at, each with its own switch under the master. */
-const SOUND_MOMENTS: ReadonlyArray<{ moment: SoundMoment; name: string; description: string }> = [
-  { moment: 'turnDone', name: 'Turn Done', description: 'Chime when an agent finishes its turn.' },
-  {
-    moment: 'waitingForInput',
-    name: 'Waiting for Input',
-    description: 'Chime when an agent stops to wait for your answer.',
-  },
-  {
-    moment: 'permissionRequest',
-    name: 'Permission Request',
-    description: 'Chime when an agent asks for permission to use a tool.',
-  },
-];
+const SOUND_MOMENTS: readonly SoundMoment[] = ['turnDone', 'waitingForInput', 'permissionRequest'];
 
 /**
  * The chime's volume: a slider whose value follows the hand at once. A drag
@@ -35,11 +25,15 @@ const SOUND_MOMENTS: ReadonlyArray<{ moment: SoundMoment; name: string; descript
  * no chime.
  */
 function VolumeRow({
+  name,
+  description,
   volume,
   onChange,
   onSave,
   onPreview,
 }: {
+  name: string;
+  description: string;
   volume: number;
   onChange: (volume: number) => void;
   onSave: (volume: number) => void;
@@ -86,8 +80,8 @@ function VolumeRow({
   const fill = (volume / SOUND_VOLUME_MAX) * 100;
   return (
     <SettingRow
-      name="Chime Volume"
-      description="How loud the chime is. It plays once at the new volume when you let go."
+      name={name}
+      description={description}
       controlId={`${id}-volume`}
       descriptionId={`${id}-description`}
       control={
@@ -132,35 +126,51 @@ function VolumeRow({
  */
 export function SoundPage() {
   const { soundEnabled, sound } = useSettings();
-  // The office radio's player is a per-browser setting the radio keeps itself.
+  // The office radio's player and mood sounds are per-browser settings.
   const radio = useOfficeRadio();
+  const moods = useMoodSettings();
+  const locale = useLocale();
+  const t = uiText(locale).settings.sound;
+  const momentCopy: Record<SoundMoment, { name: string; description: string }> = {
+    turnDone: { name: t.turnDone, description: t.turnDoneDesc },
+    waitingForInput: { name: t.waitingForInput, description: t.waitingForInputDesc },
+    permissionRequest: { name: t.permissionRequest, description: t.permissionRequestDesc },
+  };
   return (
     <>
       <SwitchRow
-        name="Music Player"
-        description="The office radio's player, at the foot of the office. Kept per browser."
+        name={t.musicPlayer}
+        description={t.musicPlayerDesc}
         checked={!radio.hidden}
         onChange={(next) => officeRadio.setHidden(!next)}
       />
       <SwitchRow
-        name="Sound Notifications"
-        description="A chime when an agent finishes its turn or needs you. On, you choose its volume and the moments it plays at."
+        name={t.moodSounds}
+        description={t.moodSoundsDesc}
+        checked={moods.soundEnabled}
+        onChange={setMoodSoundsEnabled}
+      />
+      <SwitchRow
+        name={t.notifications}
+        description={t.notificationsDesc}
         checked={soundEnabled}
         onChange={changeSoundEnabled}
       />
       {soundEnabled && (
         <SubRows>
           <VolumeRow
+            name={t.chimeVolume}
+            description={t.chimeVolumeDesc}
             volume={sound.volume}
             onChange={(volume) => showSound({ ...sound, volume })}
             onSave={(volume) => changeSound({ ...sound, volume })}
             onPreview={previewChime}
           />
-          {SOUND_MOMENTS.map(({ moment, name, description }) => (
+          {SOUND_MOMENTS.map((moment) => (
             <SwitchRow
               key={moment}
-              name={name}
-              description={description}
+              name={momentCopy[moment].name}
+              description={momentCopy[moment].description}
               checked={sound[moment]}
               onChange={(next) => changeSound({ ...sound, [moment]: next })}
             />

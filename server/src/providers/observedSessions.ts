@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { agentWorktreeChangedMessage } from '../agentMessages.js';
@@ -15,6 +16,51 @@ export type LocateSession = (cwd: string) => ObservedLocation | undefined;
 function contains(root: string, folder: string): boolean {
   const rel = path.relative(root, folder);
   return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+const MAX_WORKSPACE_WORKTREE_CHILDREN = 32;
+
+/**
+ * When Codex operates in a multi-repo worktree container directory (e.g.
+ * `~/.codex/worktrees/feature/` holding linked worktrees of several repos from
+ * a tracked workspace), the container itself has no `.git`, so upward search
+ * misses it. Inspect direct child directories for a verified linked worktree
+ * whose main checkout lies under a tracked root.
+ */
+function childWorktreeLocation(
+  folder: string,
+  roots: readonly { path: string; name?: string }[],
+  watchAll: boolean,
+): ObservedLocation | undefined {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  let checked = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+    if (++checked > MAX_WORKSPACE_WORKTREE_CHILDREN) break;
+    const child = path.join(folder, entry.name);
+    if (!isRepo(child)) continue;
+    const childMain = mainCheckoutOf(child);
+    if (!childMain) continue;
+    if (!watchAll && !roots.some((d) => contains(d.path, childMain))) continue;
+    const workspace = path.dirname(childMain);
+    const named =
+      roots.find((d) => d.path === toPathKey(workspace)) ??
+      roots.find((d) => contains(d.path, childMain));
+    return {
+      directoryName: named?.name ?? directoryNameFor(workspace),
+      worktree: {
+        name: path.basename(folder),
+        branch: branchAt(child) ?? path.basename(folder),
+        path: folder,
+      },
+    };
+  }
+  return;
 }
 
 /**
@@ -45,7 +91,11 @@ export function observedLocation(
     !watchAll &&
     !roots.some((d) => contains(d.path, folder) || (main && contains(d.path, main)))
   ) {
-    return;
+    return childWorktreeLocation(folder, roots, watchAll);
+  }
+  if (!main && !isRepo(root)) {
+    const nested = childWorktreeLocation(folder, roots, watchAll);
+    if (nested) return nested;
   }
   const named =
     roots.find((d) => d.path === toPathKey(folder)) ??

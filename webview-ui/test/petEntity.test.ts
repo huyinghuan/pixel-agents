@@ -24,6 +24,7 @@ import {
   PET_WALK_FRAME_DURATION_SEC,
   PET_WANDER_PAUSE_MAX_SEC,
 } from '../src/constants.js';
+import { createCharacterMood } from '../src/office/engine/characterMood.js';
 import { createPet, updatePet } from '../src/office/engine/petEntity.js';
 import type { Character, TileType as TileTypeVal } from '../src/office/types.js';
 import { CharacterState, Direction, PetState, TileType } from '../src/office/types.js';
@@ -89,6 +90,7 @@ function makeChar(id: number, col: number, row: number): Character {
     blinkShut: 0,
     contextTokens: 0,
     maxContextTokens: 200_000,
+    mood: createCharacterMood(),
   };
 }
 

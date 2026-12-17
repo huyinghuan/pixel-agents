@@ -12,9 +12,17 @@ import {
   CONTEXT_GAUGE_GAP_PX,
   CONTEXT_GAUGE_HEIGHT_PX,
   CONTEXT_GAUGE_WIDTH_PX,
+  MOOD_LABEL_COLORS,
   TEAM_LEAD_COLOR,
   TEAM_ROLE_COLOR,
 } from '../../constants.js';
+import {
+  localizeActivity,
+  localizeMoodTag,
+  localizeTeamRole,
+  uiText,
+  useLocale,
+} from '../../i18n.js';
 import {
   type AgentLabelFacts,
   agentLabelHasBox,
@@ -40,6 +48,9 @@ export function AgentLabel({
   onClose?: () => void;
 }) {
   // A label that gives way draws nothing.
+  const locale = useLocale();
+  const text = uiText(locale);
+  const lineLeading = locale === 'zh-CN' ? 'leading-tight' : 'leading-none';
   if (view.parts.length === 0 && !view.close) return null;
   const has = (part: AgentLabelView['parts'][number]) => view.parts.includes(part);
   const font = AGENT_LABEL_FONT_PX[view.size];
@@ -70,32 +81,32 @@ export function AgentLabel({
           <div className="flex flex-col gap-0 overflow-hidden">
             {has('teamRole') && facts.teamRole && (
               <span
-                className="overflow-hidden text-ellipsis block leading-none"
+                className={`overflow-hidden text-ellipsis block ${lineLeading}`}
                 style={{
                   fontSize: font.teamRole,
                   color: facts.teamRole.lead ? TEAM_LEAD_COLOR : TEAM_ROLE_COLOR,
                   fontWeight: facts.teamRole.lead ? 'bold' : undefined,
                 }}
               >
-                {facts.teamRole.text}
+                {localizeTeamRole(facts.teamRole.text, locale)}
               </span>
             )}
             {has('activity') && (
               <span
-                className="overflow-hidden text-ellipsis block leading-none"
+                className={`overflow-hidden text-ellipsis block ${lineLeading}`}
                 style={{
                   fontSize: facts.isSubagent ? font.subagentActivity : font.activity,
                   fontStyle: facts.isSubagent ? 'italic' : undefined,
                 }}
               >
-                {facts.activity}
+                {localizeActivity(facts.activity, locale)}
               </span>
             )}
             {(origin.length > 0 || branch) && (
               // `<directory> · <name> · <icon> <branch>`, each part when it has one.
               <span
                 data-testid="agent-overlay-origin"
-                className="leading-none overflow-hidden text-ellipsis block"
+                className={`${lineLeading} overflow-hidden text-ellipsis block`}
                 style={{ fontSize: font.origin }}
               >
                 {origin.join(' · ')}
@@ -110,6 +121,18 @@ export function AgentLabel({
                 )}
               </span>
             )}
+            {view.form === 'hovered' && facts.moodTag && (
+              <span
+                data-testid="agent-overlay-mood"
+                className={`${lineLeading} overflow-hidden text-ellipsis block`}
+                style={{
+                  fontSize: font.origin,
+                  color: MOOD_LABEL_COLORS[facts.moodTag.tone],
+                }}
+              >
+                {localizeMoodTag(facts.moodTag.text, locale)}
+              </span>
+            )}
           </div>
           {view.close && onClose && (
             <Button
@@ -119,7 +142,7 @@ export function AgentLabel({
                 e.stopPropagation();
                 onClose();
               }}
-              title="Close agent"
+              title={text.closeAgent}
               className="ml-2 shrink-0"
             >
               {/* The panel's padding favours the text (pb > pt) and the × fills
@@ -135,7 +158,11 @@ export function AgentLabel({
           width={CONTEXT_GAUGE_WIDTH_PX}
           height={CONTEXT_GAUGE_HEIGHT_PX}
           style={{ marginTop: CONTEXT_GAUGE_GAP_PX }}
-          title={`${Math.round(contextLeft(used) * 100)}% context left (${(gauge.tokens / 1000).toFixed(0)}k of ${(gauge.maxTokens / 1000).toFixed(0)}k tokens used)`}
+          title={text.contextLeftDetail(
+            Math.round(contextLeft(used) * 100),
+            (gauge.tokens / 1000).toFixed(0),
+            (gauge.maxTokens / 1000).toFixed(0),
+          )}
           testId="context-gauge"
           pct={Math.round(used * 100)}
         />

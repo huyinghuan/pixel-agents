@@ -83,6 +83,84 @@ export interface Blinker {
   blinkShut: number;
 }
 
+/** Derived work-strain mood stage for a character. */
+export type WorkMoodStage = 'calm' | 'annoyed' | 'exhausted';
+
+/** Floating pixel emote badge drawn near a character's head. */
+export type MoodEmoteKind =
+  'anger' | 'sweat' | 'tired' | 'smash' | 'relief' | 'zzz' | 'startled' | 'shy';
+
+/** Tone for the optional mood sub-tag on a hovered agent label. */
+export type MoodLabelTone = 'smash' | 'anger' | 'tired' | 'steam' | 'nap' | 'relief';
+
+/** One transient pixel particle emitted by a character mood or easter egg. */
+export interface MoodParticle {
+  /** World-space position (sprite pixels). */
+  x: number;
+  y: number;
+  /** Velocity in sprite pixels per second. */
+  vx: number;
+  vy: number;
+  /** Vertical acceleration in sprite pixels per second^2 (positive = down). */
+  gravity: number;
+  color: string;
+  /** Sprite-pixel size (1 or 2). */
+  size: number;
+  /** Remaining lifetime in seconds. */
+  life: number;
+  /** Initial lifetime in seconds (for fade-out). */
+  maxLife: number;
+  kind: 'steam' | 'spark' | 'keycap' | 'sweat' | 'zzz' | 'star';
+}
+
+/** Per-character mood, stress, keyboard-smash, nap, steam and poke state. */
+export interface CharacterMoodState {
+  /** Accumulated continuous work strain in seconds (decays slowly while resting). */
+  workStrainSec: number;
+  /** Peak strain reached during the current active stretch. */
+  peakStrainSec: number;
+  /** Seconds spent continuously idle / waiting at rest. */
+  restSec: number;
+  /** Current derived work mood stage. */
+  stage: WorkMoodStage;
+  /** Countdown to next periodic ambient emote (s). */
+  ambientEmoteIn: number;
+  /** Currently visible floating mood emote, or null. */
+  emote: MoodEmoteKind | null;
+  /** Remaining time on the current floating emote (s). */
+  emoteTimer: number;
+  /** Total duration of the current floating emote (s). */
+  emoteDuration: number;
+  /** Active keyboard-smash countdown (> 0 while smashing). */
+  smashTimer: number;
+  /** Cooldown before another automatic keyboard smash can trigger (s). */
+  smashCooldown: number;
+  /** Post-smash panting pause countdown (s). */
+  smashBreathTimer: number;
+  /** Internal burst wave clock during a keyboard smash. */
+  smashBurstClock: number;
+  /** Active poke flinch/jump countdown (s). */
+  pokeTimer: number;
+  /** Cooldown between poke reactions (s). */
+  pokeCooldown: number;
+  /** Rapid pokes on an active character within the rage window. */
+  pokeRageCount: number;
+  /** Remaining seconds in the rapid-poke rage window. */
+  pokeRageWindow: number;
+  /** Countdown to next overheat steam puff (s). */
+  steamTimer: number;
+  /** Cooldown before another steam sound cue (s). */
+  steamSoundCooldown: number;
+  /** Whether the character was already overheating on the prior tick. */
+  wasOverheating: boolean;
+  /** Countdown to next ambient particle (anger spark / sweat drop / zzz). */
+  ambientParticleTimer: number;
+  /** Visual phase clock (s) for subtle wobble / breathing. */
+  phase: number;
+  /** Active pixel particles belonging to this character. */
+  particles: MoodParticle[];
+}
+
 /** One stop of a Visit: the tile, the way to face there, and how long to stand
  *  there before moving on (VISIT_LINGER_MS when not given). */
 export interface VisitStop {
@@ -169,6 +247,9 @@ export interface Character extends Blinker {
   isActive: boolean;
   /** Assigned seat uid, or null if no seat */
   seatId: string | null;
+  /** Temporary lounge/sofa seat uid claimed while resting idle (never persisted
+   *  and never replaces the agent's assigned workstation `seatId`). */
+  restSeatId?: string | null;
   /** Active speech bubble type, or null if none showing */
   bubbleType: 'permission' | 'waiting' | null;
   /** Only meaningful while bubbleType === 'waiting': true when the agent went
@@ -244,6 +325,8 @@ export interface Character extends Blinker {
   /** A Message's gist said where it stands (reduced motion, or no one to walk
    *  to), and the seconds it still shows. */
   saying?: { gist: string; left: number } | null;
+  /** Mood, work strain, keyboard-smash, overheat steam, nap and poke state. */
+  mood: CharacterMoodState;
 }
 
 export const PetState = { IDLE: 'idle', WALK: 'walk', FOLLOW: 'follow' } as const;

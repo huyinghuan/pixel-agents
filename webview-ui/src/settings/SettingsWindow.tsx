@@ -12,6 +12,7 @@ import {
   SETTINGS_WINDOW_WIDTH_PX,
 } from '../constants.js';
 import { usePresence } from '../hooks/usePresence.js';
+import { uiText, useLocale } from '../i18n.js';
 import { useOfficeMcp } from '../officeMcp/useOfficeMcp.js';
 import { isBrowserRuntime } from '../runtime.js';
 import { useUsageBridge } from '../usage/useUsageBridge.js';
@@ -54,6 +55,8 @@ export function SettingsWindow({
   onClose: () => void;
   env: SettingsEnv;
 }) {
+  const locale = useLocale();
+  const text = uiText(locale);
   const { mounted, closing } = usePresence(isOpen);
   useEscapeCloses(isOpen, onClose);
   const officeMcp = useOfficeMcp();
@@ -84,7 +87,13 @@ export function SettingsWindow({
   };
   const page = <CategoryPage category={selected} facts={facts} env={env} close={onClose} />;
   const closeButton = (
-    <Button variant="ghost" size="icon" onClick={onClose} title="Close" aria-label="Close">
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={onClose}
+      title={text.close}
+      aria-label={text.close}
+    >
       <PixelIcon name="close" />
     </Button>
   );
@@ -102,7 +111,7 @@ export function SettingsWindow({
       >
         {onList ? (
           <>
-            <WindowHeader title="Settings" closeButton={closeButton} />
+            <WindowHeader title={text.settings.title} closeButton={closeButton} />
             <nav aria-label="Settings categories" className="flex-1 min-h-0 overflow-y-auto">
               {categories.map((category) => (
                 <button
@@ -123,7 +132,7 @@ export function SettingsWindow({
           <>
             <div className="flex items-center justify-between gap-8 py-4 px-8 border-b-2 border-border">
               <Button variant="ghost" size="md" icon="prev" onClick={() => setOnList(true)}>
-                Back
+                {text.settings.back}
               </Button>
               {closeButton}
             </div>
@@ -147,7 +156,7 @@ export function SettingsWindow({
           className={`pointer-events-auto pixel-panel flex flex-col max-w-full max-h-full ${closing ? 'modal-pop-out' : 'modal-pop-in'}`}
           style={{ width: SETTINGS_WINDOW_WIDTH_PX, height: SETTINGS_WINDOW_HEIGHT_PX }}
         >
-          <WindowHeader title="Settings" closeButton={closeButton} />
+          <WindowHeader title={text.settings.title} closeButton={closeButton} />
           <div className="flex flex-1 min-h-0">
             <nav
               aria-label="Settings categories"

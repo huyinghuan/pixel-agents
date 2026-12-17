@@ -1,13 +1,8 @@
 import { useEffect, useState } from 'react';
 
+import { uiText, useLocale } from '../i18n.js';
 import { transport } from '../transport/index.js';
 import type { TransportState } from '../transport/types.js';
-
-const STATE_LABELS: Partial<Record<TransportState, string>> = {
-  connecting: 'Connecting…',
-  reconnecting: 'Reconnecting…',
-  disconnected: 'Disconnected',
-};
 
 /**
  * Standalone connection status badge. Renders nothing while connected (the happy
@@ -17,6 +12,7 @@ const STATE_LABELS: Partial<Record<TransportState, string>> = {
  */
 export function ConnectionIndicator() {
   const [state, setState] = useState<TransportState>(transport.state);
+  const text = uiText(useLocale()).connection;
 
   useEffect(() => {
     // Re-read on mount in case the state changed before this subscribed.
@@ -26,7 +22,12 @@ export function ConnectionIndicator() {
 
   if (state === 'connected') return null;
 
-  const label = STATE_LABELS[state] ?? 'Disconnected';
+  const label =
+    state === 'connecting'
+      ? text.connecting
+      : state === 'reconnecting'
+        ? text.reconnecting
+        : text.disconnected;
   const dotClass = state === 'connecting' ? 'bg-status-permission' : 'bg-status-error';
 
   return (

@@ -43,6 +43,7 @@ import {
   TOOL_OVERLAY_VERTICAL_OFFSET,
   TYPE_FRAME_DURATION_SEC,
 } from '../../constants.js';
+import { type Locale, uiText, useLocale } from '../../i18n.js';
 import {
   type AgentLabelFacts,
   type AgentLabelLook,
@@ -88,29 +89,19 @@ const SAMPLE_AGENT_LABEL_FACTS: Omit<AgentLabelFacts, 'status' | 'activity' | 'd
   checkmarkShowing: false,
 };
 
-/** Each status as the picker names it, and what a sample in it says and shows. */
-const SAMPLE_STATUS: Record<
-  AgentLabelStatus,
-  { label: string; activity: string; dot: AgentLabelFacts['dot'] }
-> = {
-  active: { label: 'Active', activity: 'Editing App.tsx', dot: 'active' },
+/** What a sample in each status says and shows (its picker label comes from i18n). */
+const SAMPLE_STATUS: Record<AgentLabelStatus, { activity: string; dot: AgentLabelFacts['dot'] }> = {
+  active: { activity: 'Editing App.tsx', dot: 'active' },
   permissionRequest: {
-    label: 'Permission Request',
     activity: AGENT_ACTIVITY_TEXT.needsApproval,
     dot: 'attention',
   },
   waitingForInput: {
-    label: 'Waiting for Input',
     activity: AGENT_ACTIVITY_TEXT.waitingForInput,
     dot: 'attention',
   },
-  done: { label: 'Done', activity: AGENT_ACTIVITY_TEXT.idle, dot: null },
+  done: { activity: AGENT_ACTIVITY_TEXT.idle, dot: null },
 };
-
-const STATUS_OPTIONS = AGENT_LABEL_STATUSES.map((value) => ({
-  value,
-  label: SAMPLE_STATUS[value].label,
-}));
 
 const AT_REST: AgentLabelLook = {
   hovered: false,
@@ -168,13 +159,10 @@ function previewZoom(dpr: number): number {
 }
 
 /** The resting sample's line where the rule gives it no label in `status`. */
-function noLabelNote(status: AgentLabelStatus): string {
-  return `No label at rest while ${SAMPLE_STATUS[status].label}.`;
+function noLabelNote(status: AgentLabelStatus, locale: Locale): string {
+  const t = uiText(locale).settings.labels;
+  return t.noLabelNote(t.previewStatuses[status]);
 }
-/** Its line where the label it would show has no part to show. */
-const NOTHING_TO_SHOW_NOTE = 'The resting label has nothing to show.';
-/** Every line the resting sample can show, whatever the setting. */
-const EVERY_NOTE = [...AGENT_LABEL_STATUSES.map(noLabelNote), NOTHING_TO_SHOW_NOTE];
 
 /** The setting whose labels are the largest any setting gives: every part in
  *  both forms, the largest size, a label at rest in every status and the
@@ -190,7 +178,7 @@ const LARGEST_AGENT_LABEL: AgentLabelSetting = {
 
 /** What a sample shows in one status: its facts, each form's label and bubble,
  *  and the line under the samples, if any. */
-function samplesIn(setting: AgentLabelSetting, status: AgentLabelStatus) {
+function samplesIn(setting: AgentLabelSetting, status: AgentLabelStatus, locale: Locale) {
   const facts: AgentLabelFacts = {
     ...SAMPLE_AGENT_LABEL_FACTS,
     status,
@@ -213,8 +201,8 @@ function samplesIn(setting: AgentLabelSetting, status: AgentLabelStatus) {
   });
   const bubble = kind && speechBubbleShown(setting, kind) ? kind : null;
   let note: string | null = null;
-  if (!resting) note = noLabelNote(status);
-  else if (resting.parts.length === 0) note = NOTHING_TO_SHOW_NOTE;
+  if (!resting) note = noLabelNote(status, locale);
+  else if (resting.parts.length === 0) note = uiText(locale).settings.labels.nothingToShowNote;
   return {
     facts,
     note,
@@ -259,6 +247,16 @@ function labelFoot(
  * samples or the rows under them.
  */
 export function AgentLabelPreview({ setting }: { setting: AgentLabelSetting }) {
+  const locale = useLocale();
+  const t = uiText(locale).settings.labels;
+  const statusOptions = AGENT_LABEL_STATUSES.map((value) => ({
+    value,
+    label: t.previewStatuses[value],
+  }));
+  const everyNote = [
+    ...AGENT_LABEL_STATUSES.map((s) => noLabelNote(s, locale)),
+    t.nothingToShowNote,
+  ];
   const [status, setStatus] = useState<AgentLabelStatus>('active');
   const typing = status === 'active';
   // Who both samples are: one of the office's characters, drawn once per
@@ -279,10 +277,10 @@ export function AgentLabelPreview({ setting }: { setting: AgentLabelSetting }) {
   const scale = zoom / dpr;
   const { box, anchor } = stageBox(scene);
 
-  const shown = samplesIn(setting, status);
+  const shown = samplesIn(setting, status, locale);
   // The largest labels, one per status (the status changes the activity's
   // words and the dot, so the widest is any of them), and every line.
-  const largest = AGENT_LABEL_STATUSES.map((s) => samplesIn(LARGEST_AGENT_LABEL, s));
+  const largest = AGENT_LABEL_STATUSES.map((s) => samplesIn(LARGEST_AGENT_LABEL, s, locale));
   const labelRefs = useRef<Array<HTMLElement | null>>([]);
   const noteRefs = useRef<Array<HTMLElement | null>>([]);
   const [room, setRoom] = useState({ labelWidth: 0, labelHeight: 0, noteHeight: 0 });
@@ -307,11 +305,11 @@ export function AgentLabelPreview({ setting }: { setting: AgentLabelSetting }) {
       );
     };
     measure();
-    // The copies never change; a font arriving late resizes them.
+    // The copies change on locale switch, or a font arriving late resizes them.
     const observer = new ResizeObserver(measure);
     for (const el of [...labelRefs.current, ...noteRefs.current]) if (el) observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [locale]);
   // The head room over the stage: the largest label standing where the office
   // puts it in the status that lifts it most (on the permission bubble), or
   // the longest line; the same for both samples.
@@ -350,16 +348,17 @@ export function AgentLabelPreview({ setting }: { setting: AgentLabelSetting }) {
             width={columnWidth}
             foot={labelFoot(box, anchor, shown[form].bubble, scale)}
             box={box}
+            formLabel={form === 'hovered' ? t.hovered : t.atRest}
             {...drawing}
           />
         ))}
       </div>
       <div
         role="radiogroup"
-        aria-label="Preview Status"
+        aria-label={t.previewStatusAria}
         className="flex flex-wrap justify-center gap-4 px-12 pt-2 pb-4"
       >
-        {STATUS_OPTIONS.map((option) => (
+        {statusOptions.map((option) => (
           <Button
             key={option.value}
             role="radio"
@@ -386,7 +385,7 @@ export function AgentLabelPreview({ setting }: { setting: AgentLabelSetting }) {
             {sample.hovered.view && <AgentLabel view={sample.hovered.view} facts={sample.facts} />}
           </div>
         ))}
-        {EVERY_NOTE.map((note, i) => (
+        {everyNote.map((note, i) => (
           <p
             key={note}
             ref={(el) => {
@@ -429,6 +428,7 @@ interface Drawing {
 
 function Sample({
   form,
+  formLabel,
   view,
   facts,
   bubble,
@@ -440,6 +440,7 @@ function Sample({
   ...drawing
 }: {
   form: Form;
+  formLabel: string;
   view: ReturnType<typeof agentLabelView>;
   facts: AgentLabelFacts;
   bubble: SpeechBubbleKind | null;
@@ -492,9 +493,7 @@ function Sample({
         )}
       </div>
       <Stage form={form} bubble={bubble} box={box} {...drawing} />
-      <span className="text-sm text-text-muted leading-tight">
-        {form === 'hovered' ? 'Hovered' : 'At rest'}
-      </span>
+      <span className="text-sm text-text-muted leading-tight">{formLabel}</span>
     </div>
   );
 }
