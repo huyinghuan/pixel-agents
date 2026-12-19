@@ -147,7 +147,9 @@ describe('updateContextUsage', () => {
     agent = createTestAgent();
     agents.set(1, agent);
     messages = [];
-    agents.on('broadcast', (msg) => messages.push(msg as Record<string, unknown>));
+    agents.on('broadcast', (msg) => {
+      if (msg.type === 'agentContextUsage') messages.push(msg as Record<string, unknown>);
+    });
   });
 
   it('broadcasts the context of the newest turn', () => {
@@ -258,7 +260,9 @@ describe('seedContextUsage', () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixel-agents-context-'));
     agents = new AgentStateStore();
     messages = [];
-    agents.on('broadcast', (msg) => messages.push(msg as Record<string, unknown>));
+    agents.on('broadcast', (msg) => {
+      if (msg.type === 'agentContextUsage') messages.push(msg as Record<string, unknown>);
+    });
   });
 
   afterEach(() => {
@@ -345,7 +349,9 @@ describe('applyReportedContext', () => {
     const agent = createTestAgent({ sessionId: 'sess-1' });
     agents.set(1, agent);
     const messages: Record<string, unknown>[] = [];
-    agents.on('broadcast', (msg) => messages.push(msg as Record<string, unknown>));
+    agents.on('broadcast', (msg) => {
+      if (msg.type === 'agentContextUsage') messages.push(msg as Record<string, unknown>);
+    });
 
     expect(
       applyReportedContext(agents, {
@@ -367,7 +373,9 @@ describe('applyReportedContext', () => {
     const agents = new AgentStateStore();
     agents.set(1, createTestAgent({ sessionId: 'sess-1' }));
     const messages: Record<string, unknown>[] = [];
-    agents.on('broadcast', (msg) => messages.push(msg as Record<string, unknown>));
+    agents.on('broadcast', (msg) => {
+      if (msg.type === 'agentContextUsage') messages.push(msg as Record<string, unknown>);
+    });
 
     const report = {
       sessionId: 'sess-1',

@@ -7,6 +7,9 @@
 
 import {
   CHARACTER_SITTING_OFFSET_PX,
+  CODEX_ENTER_DURATION_SEC,
+  CODEX_ENTER_FIRST_HOP_PX,
+  CODEX_ENTER_SECOND_HOP_PX,
   MOOD_ANNOYED_EMOTE_MAX_SEC,
   MOOD_ANNOYED_EMOTE_MIN_SEC,
   MOOD_ANNOYED_SEC,
@@ -42,6 +45,9 @@ import {
   MOOD_STEAM_SOUND_COOLDOWN_SEC,
   MOOD_STRAIN_DECAY_RATE,
   MOOD_STRAIN_MAX_SEC,
+  SUBAGENT_CHEER_DURATION_SEC,
+  SUBAGENT_CHEER_FIRST_HOP_PX,
+  SUBAGENT_CHEER_SECOND_HOP_PX,
   TYPE_FRAME_DURATION_SEC,
 } from '../../constants.js';
 import { contextUsedShare } from '../contextGauge.js';
@@ -287,6 +293,135 @@ function emitZzzFloat(ch: Character, rand: Rand): void {
     maxLife: 1.5,
     kind: 'zzz',
   });
+}
+
+function emitCheerConfetti(ch: Character, rand: Rand): void {
+  const { x, y } = headAnchor(ch);
+  const palette = [
+    MOOD_PARTICLE_COLORS.starGold,
+    MOOD_PARTICLE_COLORS.starGreen,
+    MOOD_PARTICLE_COLORS.confettiPink,
+    MOOD_PARTICLE_COLORS.confettiSky,
+  ];
+  for (let i = 0; i < 8; i++) {
+    const angle = -Math.PI * (0.12 + (i / 7) * 0.76);
+    const speed = 16 + rand() * 14;
+    pushParticle(ch.mood, {
+      x: x + (rand() - 0.5) * 6,
+      y: y - 2,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      gravity: 22,
+      color: palette[i % palette.length],
+      size: i % 3 === 0 ? 2 : 1,
+      life: 0.75 + rand() * 0.25,
+      maxLife: 1.0,
+      kind: 'star',
+    });
+  }
+}
+
+/** Begin a sub-agent's celebratory cheer and double-hop before despawning. */
+export function startSubagentCheer(ch: Character, rand: Rand = Math.random): MoodSoundKind[] {
+  ch.cheerTimer = SUBAGENT_CHEER_DURATION_SEC;
+  ch.bubbleType = null;
+  ch.path = [];
+  ch.moveProgress = 0;
+  ch.state = CharacterState.IDLE;
+  ch.dir = Direction.DOWN;
+  ch.frame = 0;
+  ch.frameTimer = 0;
+  showEmote(ch.mood, 'relief', SUBAGENT_CHEER_DURATION_SEC);
+  emitCheerConfetti(ch, rand);
+  return ['cheer'];
+}
+
+/** Advance a cheering sub-agent's countdown, emote and confetti particles.
+ *  Returns true once the cheer finishes and despawn should begin. */
+export function tickSubagentCheer(ch: Character, dt: number): boolean {
+  const { mood } = ch;
+  if (mood.emoteTimer > 0) {
+    mood.emoteTimer = Math.max(0, mood.emoteTimer - dt);
+    if (mood.emoteTimer === 0) mood.emote = null;
+  }
+  for (let i = mood.particles.length - 1; i >= 0; i--) {
+    const p = mood.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      mood.particles.splice(i, 1);
+      continue;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += p.gravity * dt;
+  }
+  const next = Math.max(0, (ch.cheerTimer ?? 0) - dt);
+  ch.cheerTimer = next;
+  return next <= 0;
+}
+
+function emitEnterSparkles(ch: Character, rand: Rand): void {
+  const { x, y } = headAnchor(ch);
+  const palette = [
+    MOOD_PARTICLE_COLORS.confettiSky,
+    MOOD_PARTICLE_COLORS.starGreen,
+    MOOD_PARTICLE_COLORS.starGold,
+    MOOD_PARTICLE_COLORS.sparkWhite,
+  ];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const speed = 13 + rand() * 11;
+    pushParticle(ch.mood, {
+      x: x + Math.cos(angle) * 3,
+      y: y + 6 + Math.sin(angle) * 2,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 6,
+      gravity: 16,
+      color: palette[i % palette.length],
+      size: i % 2 === 0 ? 2 : 1,
+      life: 0.55 + rand() * 0.2,
+      maxLife: 0.75,
+      kind: 'star',
+    });
+  }
+}
+
+/** Begin a Codex agent's lively entrance bounce & sparkle greeting after spawn. */
+export function startCodexEnter(ch: Character, rand: Rand = Math.random): MoodSoundKind[] {
+  ch.enterPending = false;
+  ch.enterTimer = CODEX_ENTER_DURATION_SEC;
+  ch.path = [];
+  ch.moveProgress = 0;
+  ch.state = CharacterState.IDLE;
+  ch.dir = Direction.DOWN;
+  ch.frame = 0;
+  ch.frameTimer = 0;
+  showEmote(ch.mood, 'relief', CODEX_ENTER_DURATION_SEC);
+  emitEnterSparkles(ch, rand);
+  return ['spawn'];
+}
+
+/** Advance a Codex agent's entrance bounce & sparkles. Returns true when complete. */
+export function tickCodexEnter(ch: Character, dt: number): boolean {
+  const { mood } = ch;
+  if (mood.emoteTimer > 0) {
+    mood.emoteTimer = Math.max(0, mood.emoteTimer - dt);
+    if (mood.emoteTimer === 0) mood.emote = null;
+  }
+  for (let i = mood.particles.length - 1; i >= 0; i--) {
+    const p = mood.particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      mood.particles.splice(i, 1);
+      continue;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += p.gravity * dt;
+  }
+  const next = Math.max(0, (ch.enterTimer ?? 0) - dt);
+  ch.enterTimer = next;
+  return next <= 0;
 }
 
 function startKeyboardSmash(ch: Character, rand: Rand, sounds: MoodSoundKind[]): void {
@@ -619,7 +754,17 @@ export function characterMoodOffset(
   let dx = 0;
   let dy = 0;
 
-  if (mood.smashTimer > 0) {
+  if (ch.cheerTimer && ch.cheerTimer > 0) {
+    // Celebratory double hop before despawn (first bounce higher than second)
+    const progress = 1 - ch.cheerTimer / SUBAGENT_CHEER_DURATION_SEC;
+    const peak = progress < 0.5 ? SUBAGENT_CHEER_FIRST_HOP_PX : SUBAGENT_CHEER_SECOND_HOP_PX;
+    dy = -Math.round(Math.abs(Math.sin(progress * Math.PI * 2)) * peak);
+  } else if (ch.enterTimer && ch.enterTimer > 0) {
+    // Lively landing double hop after teleporting in
+    const progress = 1 - ch.enterTimer / CODEX_ENTER_DURATION_SEC;
+    const peak = progress < 0.5 ? CODEX_ENTER_FIRST_HOP_PX : CODEX_ENTER_SECOND_HOP_PX;
+    dy = -Math.round(Math.abs(Math.sin(progress * Math.PI * 2)) * peak);
+  } else if (mood.smashTimer > 0) {
     // Rapid keyboard slam rhythm (~14 Hz)
     const step = Math.floor(mood.smashTimer * 18) % 4;
     dx = step === 0 ? -1 : step === 2 ? 1 : 0;

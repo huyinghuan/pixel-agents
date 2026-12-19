@@ -110,6 +110,8 @@ describe('i18n', () => {
     expect(zh.settings.general.language).toBe('界面语言');
     expect(en.contextLeftShort(64)).toBe('64% context left');
     expect(zh.contextLeftShort(64)).toBe('剩余上下文 64%');
+    expect(en.modelLabel('gpt-6.3-astra')).toBe('Model: gpt-6.3-astra');
+    expect(zh.modelLabel('gpt-6.3-astra')).toBe('模型: gpt-6.3-astra');
     expect(zh.settings.labels.noLabelNote('工作中')).toBe('「工作中」状态下静置不显示标签。');
   });
 });

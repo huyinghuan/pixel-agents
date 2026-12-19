@@ -18,6 +18,7 @@ export interface CodexEvent {
   cwd: string;
   tool_name?: string;
   tool_use_id?: string;
+  model?: string;
 }
 
 function boundedText(value: unknown, max: number): string | undefined {
@@ -37,11 +38,14 @@ export function codexEvent(value: unknown): CodexEvent | undefined {
   const sid = boundedText(raw['session_id'], 128);
   const cwd = boundedText(raw['cwd'], 4096);
   if (!events.includes(name) || !sid || !cwd || !path.isAbsolute(cwd)) return;
-  return {
+  const event: CodexEvent = {
     hook_event_name: name,
     session_id: sid,
     cwd,
     tool_name: boundedText(raw['tool_name'], 128),
     tool_use_id: boundedText(raw['tool_use_id'], 128),
   };
+  const model = boundedText(raw['model'], 128);
+  if (model) event.model = model;
+  return event;
 }

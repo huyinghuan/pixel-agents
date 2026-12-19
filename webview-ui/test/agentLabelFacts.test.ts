@@ -160,4 +160,15 @@ describe('agentLabelFactsOf: the gauge', () => {
     );
     expect(facts.gauge).toBeNull();
   });
+
+  it('includes model for agents and omits it for sub-agents', () => {
+    const main = agentLabelFactsOf(agent(1, { model: 'claude-sonnet-4-6' }), input());
+    expect(main.model).toBe('claude-sonnet-4-6');
+
+    const subFacts = agentLabelFactsOf(
+      agent(-1, { isSubagent: true, model: 'claude-sonnet-4-6' }),
+      input({ id: -1 }),
+    );
+    expect(subFacts.model).toBeUndefined();
+  });
 });

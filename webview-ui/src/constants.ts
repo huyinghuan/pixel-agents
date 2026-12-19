@@ -1090,6 +1090,14 @@ export const MOOD_EMOTE_FADE_SEC = 0.4;
 /** Poke animation jump duration and cooldown (s). */
 export const MOOD_POKE_JUMP_SEC = 0.28;
 export const MOOD_POKE_COOLDOWN_SEC = 0.85;
+/** Sub-agent completion cheer & double-hop exit animation before despawn (s / sprite px). */
+export const SUBAGENT_CHEER_DURATION_SEC = 0.9;
+export const SUBAGENT_CHEER_FIRST_HOP_PX = 6;
+export const SUBAGENT_CHEER_SECOND_HOP_PX = 4;
+/** Codex entrance bounce & sparkle animation after matrix spawn completes (s / sprite px). */
+export const CODEX_ENTER_DURATION_SEC = 0.75;
+export const CODEX_ENTER_FIRST_HOP_PX = 5;
+export const CODEX_ENTER_SECOND_HOP_PX = 3;
 /** Rapid pokes on an active character within this window trigger an instant keyboard smash! */
 export const MOOD_POKE_RAGE_WINDOW_SEC = 4.0;
 export const MOOD_POKE_RAGE_COUNT = 3;
@@ -1111,6 +1119,8 @@ export const MOOD_PARTICLE_COLORS = {
   sweatHighlight: '#E6F7FF',
   starGold: '#FFE066',
   starGreen: '#89D185',
+  confettiPink: '#F472B6',
+  confettiSky: '#60A5FA',
   zzzLight: '#B8D8FF',
   zzzShadow: '#4A6FA5',
 } as const;

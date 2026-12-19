@@ -51,7 +51,11 @@ import {
   onCharacterTurnEnded,
   pokeCharacterMood,
   resetCharacterMood,
+  startCodexEnter,
+  startSubagentCheer,
   tickCharacterMood,
+  tickCodexEnter,
+  tickSubagentCheer,
 } from './characterMood.js';
 import {
   createCharacter,
@@ -794,6 +798,10 @@ export class OfficeState {
       directoryName,
     );
     if (taken !== null) this.replaceGreeterWith(id);
+    else if (nickname === 'Codex' && moodSettings().enabled) {
+      const ch = this.characters.get(id);
+      if (ch) ch.enterPending = true;
+    }
   }
 
   /** The tutorial's agent joined where the greeter sat for it (handoff.claim):
@@ -1192,8 +1200,8 @@ export class OfficeState {
 
     const ch = this.characters.get(id);
     if (ch) {
-      if (ch.matrixEffect === 'despawn') {
-        // Already despawning — just clean up maps
+      if (ch.matrixEffect === 'despawn' || (ch.cheerTimer && ch.cheerTimer > 0)) {
+        // Already cheering/despawning — just clean up maps
         this.subagentIdMap.delete(key);
         this.subagentMeta.delete(id);
         return;
@@ -1202,9 +1210,14 @@ export class OfficeState {
         const seat = this.seats.get(ch.seatId);
         if (seat) seat.assigned = false;
       }
-      // Start despawn animation — keep character in map for rendering
-      startMatrixEffect(ch, 'despawn');
-      ch.bubbleType = null;
+      if (moodSettings().enabled && !ch.spawnHeld) {
+        // Celebrate task completion with a joyful jump & confetti before despawning
+        for (const cue of startSubagentCheer(ch)) playMoodSound(cue);
+      } else {
+        // Start despawn animation — keep character in map for rendering
+        startMatrixEffect(ch, 'despawn');
+        ch.bubbleType = null;
+      }
     }
     // Clean up tracking maps immediately so keys don't collide
     this.subagentIdMap.delete(key);
@@ -1573,6 +1586,12 @@ export class OfficeState {
     ch.contextReported = true;
   }
 
+  setAgentModel(id: number, model: string): void {
+    const ch = this.characters.get(id);
+    if (!ch || !model) return;
+    ch.model = model;
+  }
+
   update(dt: number): void {
     if (this.buildout.advance(dt)) this.rebuildFurnitureInstances();
 
@@ -1604,7 +1623,24 @@ export class OfficeState {
       const effect = advanceMatrixEffect(ch, dt);
       if (effect !== 'none') {
         if (effect === 'despawned') toDelete.push(ch.id);
+        else if (effect === 'spawned' && ch.enterPending) {
+          for (const cue of startCodexEnter(ch)) playMoodSound(cue);
+        }
         continue; // skip normal FSM while the effect is (or just was) active
+      }
+      if (ch.enterTimer && ch.enterTimer > 0) {
+        if (tickCodexEnter(ch, dt)) {
+          const seat = ch.seatId ? this.seats.get(ch.seatId) : undefined;
+          if (seat) ch.dir = seat.facingDir;
+          ch.state = ch.isActive ? CharacterState.TYPE : CharacterState.IDLE;
+        }
+        continue; // finish entrance greeting before working
+      }
+      if (ch.cheerTimer && ch.cheerTimer > 0) {
+        if (tickSubagentCheer(ch, dt)) {
+          startMatrixEffect(ch, 'despawn');
+        }
+        continue; // celebrate in place before despawning
       }
 
       if (ch.isSubagent) {

@@ -263,6 +263,7 @@ export interface UiStrings {
   worktreeBranch: (branch: string) => string;
   contextLeftShort: (pct: number) => string;
   contextLeftDetail: (pct: number, usedK: string, maxK: string) => string;
+  modelLabel: (model: string) => string;
   connection: {
     connecting: string;
     reconnecting: string;
@@ -401,6 +402,7 @@ const EN_STRINGS: UiStrings = {
   contextLeftShort: (pct) => `${pct}% context left`,
   contextLeftDetail: (pct, usedK, maxK) =>
     `${pct}% context left (${usedK}k of ${maxK}k tokens used)`,
+  modelLabel: (model) => `Model: ${model}`,
   connection: {
     connecting: 'Connecting…',
     reconnecting: 'Reconnecting…',
@@ -574,6 +576,7 @@ const ZH_STRINGS: UiStrings = {
   worktreeBranch: (branch) => `分支 ${branch}`,
   contextLeftShort: (pct) => `剩余上下文 ${pct}%`,
   contextLeftDetail: (pct, usedK, maxK) => `剩余上下文 ${pct}%（已用 ${usedK}k / ${maxK}k tokens）`,
+  modelLabel: (model) => `模型: ${model}`,
   connection: {
     connecting: '连接中…',
     reconnecting: '重连中…',

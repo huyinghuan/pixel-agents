@@ -112,4 +112,48 @@ describe('Codex observer', () => {
     expect(store.size).toBe(0);
     observer.dispose();
   });
+
+  it('reports event.model and falls back to configured model without leaking unknown fields', () => {
+    expect(
+      codexEvent({
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'm1',
+        cwd,
+        model: 'gpt-6.3-astra',
+      }),
+    ).toEqual({
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 'm1',
+      cwd,
+      model: 'gpt-6.3-astra',
+    });
+
+    const store = new AgentStateStore();
+    const models: unknown[] = [];
+    store.on('broadcast', (m) => {
+      if (m['type'] === 'agentModel') models.push(m);
+    });
+    const observer = new CodexObserver(
+      store,
+      () => ({ directoryName: 'example-project' }),
+      (id) => store.delete(id),
+      () => 'gpt-fallback',
+    );
+    observer.handle({ hook_event_name: 'UserPromptSubmit', session_id: 's1', cwd });
+    expect(store.get(1)?.model).toBe('gpt-fallback');
+    observer.handle({
+      hook_event_name: 'PreToolUse',
+      session_id: 's1',
+      cwd,
+      tool_name: 'Bash',
+      tool_use_id: 't1',
+      model: 'gpt-6.3-astra',
+    });
+    expect(store.get(1)?.model).toBe('gpt-6.3-astra');
+    expect(models).toEqual([
+      { type: 'agentModel', id: 1, model: 'gpt-fallback' },
+      { type: 'agentModel', id: 1, model: 'gpt-6.3-astra' },
+    ]);
+    observer.dispose();
+  });
 });

@@ -269,6 +269,12 @@ export interface Character extends Blinker {
   parentAgentId: number | null;
   /** Active matrix spawn/despawn effect, or null */
   matrixEffect: 'spawn' | 'despawn' | null;
+  /** Timer counting down during a sub-agent's celebratory cheer/jump before despawn. */
+  cheerTimer?: number;
+  /** True when a newly joined Codex agent should play its entrance animation after matrix spawn. */
+  enterPending?: boolean;
+  /** Timer counting down during a Codex agent's entrance bounce & sparkle animation. */
+  enterTimer?: number;
   /** Timer counting up from 0 to MATRIX_EFFECT_DURATION */
   matrixEffectTimer: number;
   /** Per-column random seeds (16 values) for staggered rain timing */
@@ -317,6 +323,8 @@ export interface Character extends Blinker {
   /** True once the server reported the context: from then on 0 is a real
    *  reading (a cleared session, a full gauge), not "no turn yet". */
   contextReported?: boolean;
+  /** Model identifier currently used by the agent (reported via `agentModel`). */
+  model?: string;
 
   /** Its errands, the top one current (a server Visit at the bottom, a
    *  Message show or Buildout work above): while any, the top one — not its

@@ -26,6 +26,7 @@ export type ServerMessage =
   | AgentTeamInfo
   | AgentWorktreeChanged
   | AgentContextUsage
+  | AgentModel
   | AgentVisit
   | AgentMessageShow
   | LayoutPictureRequest
@@ -286,6 +287,12 @@ export interface AgentContextUsage {
   id: number;
   contextTokens: number;
   maxContextTokens: number;
+}
+
+export interface AgentModel {
+  type: 'agentModel';
+  id: number;
+  model: string;
 }
 
 export interface AgentVisit {

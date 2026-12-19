@@ -1,4 +1,5 @@
-import type { AgentWorktree, AgentWorktreeChanged } from '../../core/src/messages.js';
+import type { AgentModel, AgentWorktree, AgentWorktreeChanged } from '../../core/src/messages.js';
+import type { AgentStateStore } from './agentStateStore.js';
 import type { AgentState } from './types.js';
 
 /**
@@ -69,4 +70,35 @@ export function existingAgentNicknames(
     if (agent.nickname) out[id] = agent.nickname;
   }
   return out;
+}
+
+const MAX_AGENT_MODEL_LEN = 128;
+
+/** Clean a provider-reported model identifier, ignoring synthetic/empty/control values. */
+export function normalizeAgentModel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === '<synthetic>' ||
+    trimmed.length > MAX_AGENT_MODEL_LEN ||
+    /[\x00-\x1f\x7f]/.test(trimmed)
+  ) {
+    return undefined;
+  }
+  return trimmed;
+}
+
+/** Update an agent's current model and broadcast `agentModel` when it changes. */
+export function updateAgentModel(
+  store: AgentStateStore,
+  id: number,
+  agent: AgentState,
+  raw: unknown,
+): void {
+  const model = normalizeAgentModel(raw);
+  if (!model || agent.model === model) return;
+  agent.model = model;
+  const msg: AgentModel = { type: 'agentModel', id, model };
+  store.broadcast({ ...msg });
 }

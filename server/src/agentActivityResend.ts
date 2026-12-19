@@ -90,5 +90,14 @@ export function resendAgentActivity(
         maxContextTokens: agent.maxContextTokens,
       });
     }
+
+    // 6. Model identifier (when known)
+    if (agent.model) {
+      send({
+        type: 'agentModel',
+        id,
+        model: agent.model,
+      });
+    }
   }
 }

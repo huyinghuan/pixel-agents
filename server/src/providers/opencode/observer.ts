@@ -1,6 +1,7 @@
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import { updateAgentModel } from '../../agentMessages.js';
 import type { AgentStateStore } from '../../agentStateStore.js';
 import type { AgentState } from '../../types.js';
 import {
@@ -38,6 +39,23 @@ interface Snapshot {
   location: ObservedLocation;
   busySince: number;
   tools: Map<string, string>;
+  model?: string;
+}
+
+/** Extract the model id from OpenCode's JSON `session_v2.model` column (or a plain string). */
+export function parseOpenCodeModel(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { id?: unknown };
+      return typeof parsed.id === 'string' && parsed.id.trim() ? parsed.id.trim() : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  return trimmed;
 }
 
 export function openCodeDatabase(): string {
@@ -58,10 +76,18 @@ export function readOpenCode(file: string, locate: LocateSession, now: number): 
   const db = new sqlite.DatabaseSync(file, { readOnly: true });
   try {
     db.exec('PRAGMA trusted_schema = OFF; BEGIN');
+    const cols = db.prepare('PRAGMA table_info(session_v2)').all() as Array<{ name?: unknown }>;
+    const hasModelColumn = cols.some((col) => col.name === 'model');
     const sessions = db
       .prepare(
-        `
-      SELECT id, directory, time_busy FROM session_v2
+        hasModelColumn
+          ? `
+      SELECT id, directory, time_busy, model FROM session_v2
+      WHERE time_archived IS NULL AND time_busy > coalesce(time_idle, 0)
+        AND time_updated >= ?
+    `
+          : `
+      SELECT id, directory, time_busy, NULL AS model FROM session_v2
       WHERE time_archived IS NULL AND time_busy > coalesce(time_idle, 0)
         AND time_updated >= ?
     `,
@@ -79,7 +105,7 @@ export function readOpenCode(file: string, locate: LocateSession, now: number): 
     `);
     const found: Snapshot[] = [];
     const locations = new Map<string, ObservedLocation | undefined>();
-    for (const { id, directory, time_busy } of sessions) {
+    for (const { id, directory, time_busy, model } of sessions) {
       if (
         typeof id !== 'string' ||
         !id ||
@@ -96,7 +122,14 @@ export function readOpenCode(file: string, locate: LocateSession, now: number): 
         if (typeof seq !== 'number' || typeof ordinal !== 'number') continue;
         active.set(`opencode-${seq}-${ordinal}`, toolNames.get(String(name)) ?? 'Tool');
       }
-      found.push({ session: id, cwd: directory, location, busySince: time_busy, tools: active });
+      found.push({
+        session: id,
+        cwd: directory,
+        location,
+        busySince: time_busy,
+        tools: active,
+        model: parseOpenCodeModel(model),
+      });
     }
     return found;
   } finally {
@@ -153,7 +186,7 @@ export class OpenCodeObserver {
 
     const live = new Set<string>();
     for (const snapshot of sessions) {
-      const { session, busySince, cwd, location, tools } = snapshot;
+      const { session, busySince, cwd, location, tools, model } = snapshot;
       live.add(session);
       const prior = this.tracked.get(session);
       let agent = prior && this.store.get(prior.id);
@@ -168,6 +201,7 @@ export class OpenCodeObserver {
       }
       this.tracked.set(session, { id: agent.id, busySince });
       agent.lastDataAt = now;
+      if (model) updateAgentModel(this.store, agent.id, agent, model);
       if (!agent.turnActive) this.store.setAgentStatus(agent.id, { active: true });
       this.syncTools(agent, tools);
     }

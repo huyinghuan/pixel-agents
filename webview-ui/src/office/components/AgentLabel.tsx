@@ -121,6 +121,15 @@ export function AgentLabel({
                 )}
               </span>
             )}
+            {view.form === 'hovered' && facts.model && (
+              <span
+                data-testid="agent-overlay-model"
+                className={`${lineLeading} overflow-hidden text-ellipsis block text-text-muted`}
+                style={{ fontSize: font.origin }}
+              >
+                {text.modelLabel(facts.model)}
+              </span>
+            )}
             {view.form === 'hovered' && facts.moodTag && (
               <span
                 data-testid="agent-overlay-mood"

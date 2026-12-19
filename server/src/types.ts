@@ -110,6 +110,8 @@ export interface AgentState {
   /** True once the office was told this agent's context (agentContextUsage),
    *  so a 0 after /clear is a real reading, re-sent on every connect. */
   contextReported?: boolean;
+  /** Model identifier currently used by this agent (sent via `agentModel`). */
+  model?: string;
 
   // -- Agent Teams --
   teamName?: string;

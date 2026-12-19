@@ -74,6 +74,8 @@ export interface AgentLabelFacts {
   checkmarkShowing: boolean;
   /** Optional playful mood line shown only on hovered/selected labels when active. */
   moodTag?: { text: string; tone: MoodLabelTone } | null;
+  /** Model identifier currently used by the agent, shown on hovered/selected labels. */
+  model?: string | null;
 }
 
 /** How the user is looking at the character, and where. */

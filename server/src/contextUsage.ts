@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 
 import type { HookProvider, ReportedContext } from '../../core/src/provider.js';
+import { updateAgentModel } from './agentMessages.js';
 import type { AgentStateStore } from './agentStateStore.js';
 import {
   CONTEXT_SEED_TAIL_BYTES,
@@ -166,6 +167,7 @@ export function updateContextUsage(
   if (tokens <= 0) return;
   const isSidechain = (record as TranscriptRecord | null)?.isSidechain === true;
   if (isSidechain && agent.sawMainChainUsage) return;
+  updateAgentModel(agents, agentId, agent, (record as TranscriptRecord | null)?.message?.model);
   applyContextTokens(agentId, agent, agents, tokens, !isSidechain, windowFor(record, provider));
 }
 
@@ -213,7 +215,7 @@ export function seedContextUsage(
   // Newest first. Main-chain wins; sidechain is the fallback that makes
   // teammate transcripts (sidechain-only files) work.
   const lines = text.split('\n');
-  let sidechain: { tokens: number; window: number | undefined } | null = null;
+  let sidechain: { tokens: number; window: number | undefined; model?: string } | null = null;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i];
     if (!line) continue;
@@ -225,14 +227,17 @@ export function seedContextUsage(
     }
     const tokens = extractContextTokens(record);
     if (tokens <= 0) continue;
+    const model = (record as TranscriptRecord).message?.model;
     if ((record as TranscriptRecord).isSidechain === true) {
-      sidechain ??= { tokens, window: windowFor(record, provider) };
+      sidechain ??= { tokens, window: windowFor(record, provider), model };
       continue;
     }
+    updateAgentModel(agents, agentId, agent, model);
     applyContextTokens(agentId, agent, agents, tokens, true, windowFor(record, provider));
     return;
   }
   if (sidechain) {
+    updateAgentModel(agents, agentId, agent, sidechain.model);
     applyContextTokens(agentId, agent, agents, sidechain.tokens, false, sidechain.window);
   }
 }

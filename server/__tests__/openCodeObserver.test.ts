@@ -11,7 +11,7 @@ import { AgentRuntime } from '../src/agentRuntime.js';
 import { AgentStateStore } from '../src/agentStateStore.js';
 import { claudeProvider } from '../src/providers/hook/claude/claude.js';
 import { observedLocation } from '../src/providers/observedSessions.js';
-import { OpenCodeObserver } from '../src/providers/opencode/observer.js';
+import { OpenCodeObserver, parseOpenCodeModel } from '../src/providers/opencode/observer.js';
 import {
   gitIn,
   linkTo,
@@ -255,5 +255,29 @@ describe.skipIf(!sqlite)('OpenCode 2.x local SQLite observation', () => {
     db.exec('ALTER TABLE unsupported RENAME TO session_v2');
     observer.poll(now + 2000);
     expect(store.size).toBe(1);
+  });
+
+  it('extracts and broadcasts the session model when the model column exists', () => {
+    expect(
+      parseOpenCodeModel(JSON.stringify({ id: 'deepseek-v4.1-flash', providerID: 'opencode-go' })),
+    ).toBe('deepseek-v4.1-flash');
+    expect(parseOpenCodeModel('gpt-5')).toBe('gpt-5');
+    expect(parseOpenCodeModel('{bad')).toBeUndefined();
+
+    db.exec('ALTER TABLE session_v2 ADD COLUMN model TEXT');
+    db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, NULL, NULL, ?, ?)').run(
+      'with-model',
+      cwd,
+      now,
+      now,
+      JSON.stringify({ id: 'deepseek-v4.1-flash', providerID: 'opencode-go' }),
+    );
+    const models: unknown[] = [];
+    store.on('broadcast', (m) => {
+      if (m['type'] === 'agentModel') models.push(m);
+    });
+    observer.poll(now);
+    expect(store.get(1)?.model).toBe('deepseek-v4.1-flash');
+    expect(models).toEqual([{ type: 'agentModel', id: 1, model: 'deepseek-v4.1-flash' }]);
   });
 });

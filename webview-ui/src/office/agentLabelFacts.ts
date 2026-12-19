@@ -125,5 +125,6 @@ export function agentLabelFactsOf(ch: Character, input: AgentLabelFactsInput): A
         : null,
     checkmarkShowing: hasWaitingBubble && !ch.waitingAwaitingInput,
     ...(moodTag ? { moodTag } : {}),
+    ...(!isSub && ch.model ? { model: ch.model } : {}),
   };
 }

@@ -963,6 +963,8 @@ export function useExtensionMessages(
         const id = msg.id as number;
         os.setAgentContext(id, msg.contextTokens as number, msg.maxContextTokens as number);
         setAgentContextUsed(id, msg.contextTokens as number, msg.maxContextTokens as number);
+      } else if (msg.type === 'agentModel') {
+        os.setAgentModel(msg.id as number, msg.model as string);
       } else if (msg.type === 'agentVisit') {
         // A Visit sent through the Pixel Office MCP (or its end); the connect
         // snapshot re-sends every agent's, so a reconnect takes it as the truth.

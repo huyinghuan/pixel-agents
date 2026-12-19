@@ -102,6 +102,8 @@ components:
         - $ref: '#/components/schemas/AgentWorktreeChanged'
         # Context window
         - $ref: '#/components/schemas/AgentContextUsage'
+        # Model currently used by the agent
+        - $ref: '#/components/schemas/AgentModel'
         # Visits (a character sent somewhere through the Pixel Office MCP)
         - $ref: '#/components/schemas/AgentVisit'
         # Message show (an agent messaged others through the Pixel Office MCP)
@@ -598,6 +600,21 @@ components:
           type: integer
         maxContextTokens:
           type: integer
+
+    AgentModel:
+      description: |
+        The model identifier the agent is currently using, as reported by its
+        provider (transcript record, hook payload, CLI config, or OpenCode DB).
+      type: object
+      additionalProperties: false
+      required: [type, id, model]
+      properties:
+        type:
+          const: agentModel
+        id:
+          type: integer
+        model:
+          type: string
 
     AgentVisit:
       description: |

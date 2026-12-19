@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  CODEX_ENTER_DURATION_SEC,
   MOOD_ANNOYED_SEC,
   MOOD_ANNOYED_TYPE_FACTOR,
   MOOD_EXHAUSTED_SEC,
@@ -22,6 +23,7 @@ import {
   MOOD_SMASH_FRAME_DURATION_SEC,
   MOOD_SMASH_THRESHOLD_SEC,
   MOOD_STRAIN_DECAY_RATE,
+  SUBAGENT_CHEER_DURATION_SEC,
   TYPE_FRAME_DURATION_SEC,
 } from '../src/constants.js';
 import {
@@ -35,7 +37,11 @@ import {
   resetCharacterMood,
   shakingFurnitureOffsets,
   stageForStrain,
+  startCodexEnter,
+  startSubagentCheer,
   tickCharacterMood,
+  tickCodexEnter,
+  tickSubagentCheer,
   typingFrameDuration,
 } from '../src/office/engine/characterMood.js';
 import { createCharacter, getCharacterSprite } from '../src/office/engine/characters.js';
@@ -362,5 +368,79 @@ describe('mood pixel sprites', () => {
       }
       assert.ok(litPixels > 5, `${kind} draws visible pixels`);
     }
+  });
+});
+
+describe('sub-agent completion cheer and jump', () => {
+  it('starts a double-hop cheer with confetti and transitions to despawn when done', () => {
+    const ch = makeWorkingChar(-1, null);
+    ch.isSubagent = true;
+    const cues = startSubagentCheer(ch, () => 0.5);
+
+    expect(cues).toEqual(['cheer']);
+    expect(ch.cheerTimer).toBe(SUBAGENT_CHEER_DURATION_SEC);
+    expect(ch.state).toBe(CharacterState.IDLE);
+    expect(ch.dir).toBe(Direction.DOWN);
+    expect(ch.mood.emote).toBe('relief');
+    expect(ch.mood.particles.length).toBe(8);
+
+    // At peak of first hop (progress = 0.25) character jumps upward (negative dy)
+    ch.cheerTimer = SUBAGENT_CHEER_DURATION_SEC * 0.75;
+    expect(characterMoodOffset(ch, true, false).dy).toBeLessThan(0);
+    // Respects reduced motion
+    expect(characterMoodOffset(ch, true, true)).toEqual({ dx: 0, dy: 0 });
+
+    // Ticking past duration finishes cheer
+    expect(tickSubagentCheer(ch, SUBAGENT_CHEER_DURATION_SEC)).toBe(true);
+    expect(ch.cheerTimer).toBe(0);
+  });
+
+  it('cheers before starting matrix despawn when removeSubagent is called', () => {
+    resetMoodSettingsForTests();
+    const os = new OfficeState();
+    os.addAgent(1);
+    const subId = os.addSubagent(1, 'tool-1');
+    expect(subId).not.toBeNull();
+    const sub = os.characters.get(subId!)!;
+    // Finish spawn effect so cheer is visibly active
+    sub.matrixEffect = null;
+
+    os.removeSubagent(1, 'tool-1');
+    expect(sub.cheerTimer).toBeGreaterThan(0);
+    expect(sub.matrixEffect).toBeNull();
+
+    // Advance past cheer duration -> matrix despawn starts automatically
+    os.update(0.1);
+    expect(sub.matrixEffect).toBeNull();
+    for (let i = 0; i < 12; i++) os.update(0.1);
+    expect(sub.matrixEffect).toBe('despawn');
+  });
+
+  it('plays an entrance bounce and sparkle burst when a Codex agent joins', () => {
+    resetMoodSettingsForTests();
+    const os = new OfficeState();
+    os.addJoiningAgent(1, undefined, undefined, undefined, 'repo', 'Codex');
+    const ch = os.characters.get(1)!;
+    expect(ch.enterPending).toBe(true);
+    expect(ch.matrixEffect).toBe('spawn');
+
+    // Finish matrix spawn -> entrance greeting starts automatically
+    for (let i = 0; i < 6; i++) os.update(0.1);
+    expect(ch.enterPending).toBe(false);
+    expect(ch.enterTimer).toBeGreaterThan(0);
+    expect(ch.dir).toBe(Direction.DOWN);
+    expect(ch.mood.emote).toBe('relief');
+    expect(ch.mood.particles.length).toBeGreaterThan(0);
+
+    // At peak of first hop -> negative dy offset; reduced motion -> 0
+    ch.enterTimer = CODEX_ENTER_DURATION_SEC * 0.75;
+    expect(characterMoodOffset(ch, true, false).dy).toBeLessThan(0);
+    expect(characterMoodOffset(ch, true, true)).toEqual({ dx: 0, dy: 0 });
+
+    // Direct helper check
+    const direct = makeWorkingChar(2, null);
+    expect(startCodexEnter(direct, () => 0.5)).toEqual(['spawn']);
+    expect(tickCodexEnter(direct, CODEX_ENTER_DURATION_SEC)).toBe(true);
+    expect(direct.enterTimer).toBe(0);
   });
 });

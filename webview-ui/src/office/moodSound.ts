@@ -14,7 +14,17 @@ import { officeSettings } from '../settings/settingsStore.js';
 import { moodSettings } from './moodSettings.js';
 
 export type MoodSoundKind =
-  'anger' | 'tired' | 'smash' | 'relief' | 'steam' | 'zzz' | 'pokeBusy' | 'pokeIdle' | 'petHeart';
+  | 'anger'
+  | 'tired'
+  | 'smash'
+  | 'relief'
+  | 'cheer'
+  | 'spawn'
+  | 'steam'
+  | 'zzz'
+  | 'pokeBusy'
+  | 'pokeIdle'
+  | 'petHeart';
 
 const lastPlayedAt = new Map<MoodSoundKind, number>();
 let cachedNoiseBuffer: AudioBuffer | null = null;
@@ -191,6 +201,64 @@ function synthesize(ctx: AudioContext, kind: MoodSoundKind, level: number): void
         offset: 0.15,
         duration: 0.18,
         gain: level * 0.75,
+      });
+      break;
+
+    case 'cheer':
+      // Cheerful 8-bit victory arpeggio (C5 -> E5 -> G5 -> C6) for a finished sub-agent
+      scheduleTone(ctx, {
+        type: 'square',
+        startHz: 523.25,
+        offset: 0,
+        duration: 0.08,
+        gain: level * 0.45,
+      });
+      scheduleTone(ctx, {
+        type: 'square',
+        startHz: 659.25,
+        offset: 0.065,
+        duration: 0.08,
+        gain: level * 0.48,
+      });
+      scheduleTone(ctx, {
+        type: 'square',
+        startHz: 783.99,
+        offset: 0.13,
+        duration: 0.085,
+        gain: level * 0.5,
+      });
+      scheduleTone(ctx, {
+        type: 'triangle',
+        startHz: 1046.5,
+        offset: 0.195,
+        duration: 0.22,
+        gain: level * 0.72,
+      });
+      break;
+
+    case 'spawn':
+      // Crisp 8-bit teleport-in chirp when a Codex agent enters the office
+      scheduleTone(ctx, {
+        type: 'triangle',
+        startHz: 329.63,
+        endHz: 659.25,
+        offset: 0,
+        duration: 0.11,
+        gain: level * 0.55,
+      });
+      scheduleTone(ctx, {
+        type: 'sine',
+        startHz: 587.33,
+        offset: 0.08,
+        duration: 0.1,
+        gain: level * 0.5,
+      });
+      scheduleTone(ctx, {
+        type: 'triangle',
+        startHz: 880,
+        offset: 0.145,
+        duration: 0.18,
+        gain: level * 0.65,
       });
       break;
 

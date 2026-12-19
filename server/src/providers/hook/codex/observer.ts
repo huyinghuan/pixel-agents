@@ -1,3 +1,8 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
+import { updateAgentModel } from '../../../agentMessages.js';
 import type { AgentStateStore } from '../../../agentStateStore.js';
 import {
   addObservedAgent,
@@ -9,6 +14,25 @@ import {
 } from '../../observedSessions.js';
 import { codexEvent } from './events.js';
 
+/** Read the top-level `model = "..."` setting from Codex CLI config, if present. */
+export function readCodexConfiguredModel(
+  configPath = path.join(os.homedir(), '.codex', 'config.toml'),
+): string | undefined {
+  let content: string;
+  try {
+    content = fs.readFileSync(configPath, 'utf8');
+  } catch {
+    return undefined;
+  }
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.startsWith('[')) break; // Stop at the first TOML section header
+    const match = /^model\s*=\s*"([^"]+)"/.exec(line);
+    if (match?.[1]) return match[1].trim();
+  }
+  return undefined;
+}
+
 /** Hook-only, externally launched Codex sessions. No transcript reads or terminal control. */
 export class CodexObserver {
   private readonly ids = new Map<string, number>();
@@ -17,6 +41,7 @@ export class CodexObserver {
     private readonly store: AgentStateStore,
     private readonly locate: LocateSession,
     private readonly remove: (id: number) => void,
+    private readonly readConfiguredModel: () => string | undefined = readCodexConfiguredModel,
   ) {
     store.on('agentRemoved', this.onRemoved);
   }
@@ -65,6 +90,11 @@ export class CodexObserver {
     }
     const id = agent.id;
     agent.lastDataAt = Date.now();
+    if (event.model) {
+      updateAgentModel(this.store, id, agent, event.model);
+    } else if (!agent.model) {
+      updateAgentModel(this.store, id, agent, this.readConfiguredModel());
+    }
     switch (event.hook_event_name) {
       case 'UserPromptSubmit':
         this.store.setAgentStatus(id, { active: true });
